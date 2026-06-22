@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  FACULTY
+  STUDENT
+}
+
+model User {
+  id             String         @id @default(uuid())
+  phoneNumber    String?        @unique
+  email          String?        @unique
+  password       String?
+  fullName       String?
+  role           Role           @default(STUDENT)
+  isPremium      Boolean        @default(false)
+  premiumExpiry  DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  totalScreenTimeSec Int        @default(0)
+  
+  // Relations
+  devices        Device[]
+  progress       UserProgress[]
+  subscriptions  Subscription[]
+  bookmarks      Bookmark[]
+  quizAttempts   QuizAttempt[]
+}
+
+model Device {
+  id             String    @id @default(uuid())
+  deviceId       String    @unique // The hardware device identifier
+  deviceToken    String?   // For one-tap login
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  lastActive     DateTime  @default(now())
+  isActive       Boolean   @default(true) // For single-device lockout
+}
+
+model Course {
+  id             String    @id @default(uuid())
+  title          String
+  description    String?
+  modules        Module[]
+}
+
+model Module {
+  id             String    @id @default(uuid())
+  title          String
+  orderIndex     Int
+  courseId       String
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  parentId       String?
+  parent         Module?   @relation("ModuleHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children       Module[]  @relation("ModuleHierarchy")
+  videos         Video[]
+}
+
+model Video {
+  id             String    @id @default(uuid())
+  title          String
+  videoType      String    @default("CLOUDFLARE")
+  videoUrlOrId   String    // Cloudflare Stream Video ID or YouTube URL
+  orderIndex     Int
+  scheduledDate  DateTime? // Used to dynamically group into Month -> Week -> Day
+  isFree         Boolean   @default(false) // First 3 videos will be free
+  moduleId       String
+  module         Module    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  progress       UserProgress[]
+  bookmarks      Bookmark[]
+  quiz           Quiz?
+}
+
+
+
+model Bookmark {
+  id             String    @id @default(uuid())
+  title          String?
+  timestampSec   Int       // Video timestamp in seconds
+  userId         String
+  videoId        String
+  createdAt      DateTime  @default(now())
+  
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video          Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
+}
+
+model Quiz {
+  id             String    @id @default(uuid())
+  title          String
+  videoId        String    @unique
+  video          Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  questions      Question[]
+  attempts       QuizAttempt[]
+}
+
+model QuizAttempt {
+  id        String   @id @default(uuid())
+  userId    String
+  quizId    String
+  score     Int?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model Question {
+  id             String    @id @default(uuid())
+  quizId         String
+  quiz           Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text           String
+  options        Option[]
+}
+
+model Option {
+  id             String    @id @default(uuid())
+  questionId     String
+  question       Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text           String
+  isCorrect      Boolean   @default(false)
+}
+
+model UserProgress {
+  id             String    @id @default(uuid())
+  userId         String
+  videoId        String
+  watchPercent   Float     @default(0.0)
+  isCompleted    Boolean   @default(false)
+  
+  user           User      @relation(fields: [userId], references: [id])
+  video          Video     @relation(fields: [videoId], references: [id])
+
+  @@unique([userId, videoId])
+}
+
+model Subscription {
+  id             String    @id @default(uuid())
+  userId         String
+  razorpayOrderId String?
+  razorpayPaymentId String?
+  status         String    @default("pending") // pending, active, expired
+  createdAt      DateTime  @default(now())
+  
+  user           User      @relation(fields: [userId], references: [id])
+}

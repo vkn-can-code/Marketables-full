@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+import 'package:mobile_flutter/main.dart';
+
+import 'package:provider/provider.dart';
+import 'package:mobile_flutter/providers/app_state.dart';
+
+class BookmarksScreen extends StatefulWidget {
+  final String videoId;
+
+  const BookmarksScreen({Key? key, required this.videoId}) : super(key: key);
+
+  @override
+  _BookmarksScreenState createState() => _BookmarksScreenState();
+}
+
+class _BookmarksScreenState extends State<BookmarksScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<AppState>(context, listen: false).fetchBookmarks();
+    });
+  }
+
+  String _formatTime(int seconds) {
+    int minutes = seconds ~/ 60;
+    int remainingSeconds = seconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${remainingSeconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = Provider.of<AppState>(context);
+    final bookmarks = appState.bookmarks ?? [];
+
+    return Scaffold(
+      backgroundColor: appDarkBlue,
+      appBar: AppBar(
+        title: Text('Bookmarks'),
+        backgroundColor: appDarkBlue,
+        elevation: 0,
+      ),
+      body: appState.isLoadingBookmarks
+          ? Center(child: CircularProgressIndicator(color: appYellow))
+          : bookmarks.isEmpty
+              ? Center(child: Text('No bookmarks found', style: TextStyle(color: Colors.white54)))
+              : ListView.builder(
+                  padding: EdgeInsets.all(24),
+                  itemCount: bookmarks.length,
+                  itemBuilder: (context, index) {
+                    final b = bookmarks[index];
+          return Card(
+            color: Colors.white.withOpacity(0.05),
+            margin: EdgeInsets.only(bottom: 16),
+            child: ListTile(
+              leading: Container(
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(color: appYellow.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
+                child: Icon(Icons.bookmark, color: appYellow),
+              ),
+              title: Text(b['title'] ?? 'Bookmark', style: TextStyle(color: Colors.white)),
+              subtitle: Text('Timestamp: ${_formatTime(b['timestampSec'] ?? 0)}', style: TextStyle(color: Colors.white54)),
+              trailing: IconButton(
+                icon: Icon(Icons.play_circle_fill, color: appYellow),
+                onPressed: () {
+                  Navigator.pop(context, b['timestampSec']); // Return timestamp to video player
+                },
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

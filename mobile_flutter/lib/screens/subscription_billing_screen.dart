@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:mobile_flutter/providers/app_state.dart';
+import 'package:mobile_flutter/main.dart';
+
+class SubscriptionBillingScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final isPremium = Provider.of<AppState>(context).isPremium;
+
+    return Scaffold(
+      backgroundColor: appDarkBlue,
+      appBar: AppBar(title: Text('Subscription & Billing'), backgroundColor: appDarkBlue, elevation: 0),
+      body: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isPremium ? [appYellow, appYellow.withOpacity(0.8)] : [Colors.white12, Colors.white10],
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current Plan',
+                    style: TextStyle(color: isPremium ? appDarkBlue : Colors.white70, fontSize: 16),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    isPremium ? 'Premium Member' : 'Free Account',
+                    style: TextStyle(
+                      color: isPremium ? appDarkBlue : Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    isPremium ? 'You have full access to all courses and features.' : 'You have consumed your free videos. Upgrade for unlimited access.',
+                    style: TextStyle(color: isPremium ? appDarkBlue.withOpacity(0.8) : Colors.white54),
+                  ),
+                ],
+              ),
+            ),
+            Spacer(),
+            if (!isPremium)
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: appYellow,
+                  foregroundColor: appDarkBlue,
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () async {
+                  final Uri url = Uri.parse('http://10.0.2.2:5173/checkout/user_123');
+                  if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+                    throw Exception('Could not launch web portal');
+                  }
+                },
+                child: Text('Upgrade to Premium', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

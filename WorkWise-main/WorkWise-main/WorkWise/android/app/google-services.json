@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "470957143006",
+    "project_id": "marketable-8f3bb",
+    "storage_bucket": "marketable-8f3bb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:470957143006:android:01f8443790f25e360d234f",
+        "android_client_info": {
+          "package_name": "com.example.workwise"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBiPRc0zu6ZrpXbSrNnZOS9Lyj22LhSWyo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
