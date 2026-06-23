@@ -23,14 +23,14 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
     }
 
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret') as { userId: string, deviceId: string };
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret') as { id: string, deviceId: string };
 
     if (decoded.deviceId !== deviceId) {
       res.status(403).json({ error: 'Device ID mismatch. Possible security violation.' });
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.id } });
     const device = await prisma.device.findUnique({ where: { deviceId } });
 
     if (!user || !device) {

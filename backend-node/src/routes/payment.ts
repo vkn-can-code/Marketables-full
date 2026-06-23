@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { prisma } from '../index';
+import { prisma } from '../prisma';
 import { requireAuth } from '../middleware/auth.middleware';
 
 const router = Router();

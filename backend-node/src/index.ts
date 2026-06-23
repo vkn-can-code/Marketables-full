@@ -1,10 +1,11 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import dotenv from 'dotenv';
 import rateLimit from 'express-rate-limit';
 import { PrismaClient } from '@prisma/client';
+import { prisma } from './prisma';
 
 import authRoutes from './routes/auth';
 import paymentRoutes from './routes/payment';
@@ -14,10 +15,7 @@ import courseRoutes from './routes/course';
 import quizRoutes from './routes/quiz';
 import userRoutes from './routes/user';
 
-dotenv.config();
-
 const app = express();
-const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3000;
 
 // Cyber Security: Trust reverse proxies (Nginx, Cloudflare, etc.)
@@ -39,6 +37,7 @@ app.use(cors());
 app.use(helmet());
 app.use(morgan('dev'));
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/payment', paymentRoutes);

@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { prisma } from '../index';
+import { prisma } from '../prisma';
 import { authenticateJWT, authorizeRoles, AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();

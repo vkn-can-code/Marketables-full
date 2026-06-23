@@ -48,3 +48,6 @@ logs/
 # === Coverage ===
 coverage/
 .nyc_output/
+
+# === Ignore libs ===
+libs/

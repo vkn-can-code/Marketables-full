@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { prisma } from '../index';
+import { prisma } from '../prisma';
 import { authenticateJWT, authorizeRoles } from '../middleware/auth';
 import { AuthenticatedRequest } from '../middleware/auth';
 
