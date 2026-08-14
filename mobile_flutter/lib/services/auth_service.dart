@@ -114,6 +114,8 @@ class AuthService {
 
   Future<bool> sendOtp(String phoneNumber) async {
     try {
+      print("Sending OTP to: $phoneNumber");
+      print("URL: $baseUrl/send-otp");
       final response = await http.post(
         Uri.parse('$baseUrl/send-otp'),
         headers: {'Content-Type': 'application/json'},
@@ -122,6 +124,7 @@ class AuthService {
         }),
       );
 
+      print("Send OTP response: ${response.statusCode} - ${response.body}");
       if (response.statusCode == 200) {
         return true;
       }

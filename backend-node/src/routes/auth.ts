@@ -514,13 +514,15 @@ router.post('/verify-otp', async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const url = `https://control.msg91.com/api/v5/otp/verify?otp=${otp}&mobile=${mobile}`;
+    const url = `https://control.msg91.com/api/v5/otp/verify?authkey=${authKey}&otp=${otp}&mobile=${mobile}`;
+    console.log('Verify OTP URL:', url);
     const msg91Res = await fetch(url, {
       method: 'GET',
       headers: { 'authkey': authKey }
     });
 
     const msg91Data = await msg91Res.json();
+    console.log('MSG91 verify response:', JSON.stringify(msg91Data));
     if (msg91Data.type === 'error') {
       res.status(400).json({ error: msg91Data.message || 'Invalid OTP' });
       return;
