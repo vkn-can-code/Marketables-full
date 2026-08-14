@@ -1,4 +1,6 @@
-import React, { ReactNode } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -9,37 +11,52 @@ interface ModalProps {
 }
 
 export default function Modal({ isOpen, onClose, title, children }: ModalProps) {
-  if (!isOpen) return null;
+  const [mounted, setMounted] = useState(false);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!isOpen || !mounted) return null;
+
+  const modalContent = (
+    <div 
+      className="fixed inset-0 flex items-center justify-center p-4 sm:p-6"
+      style={{ zIndex: 99999 }}
+    >
+      {/* Full-screen backdrop */}
       <div 
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-[#0B1628]/40 backdrop-blur-md transition-opacity duration-300"
+        style={{ zIndex: 99999 }}
         onClick={onClose}
-      ></div>
+      />
 
-      {/* Modal Container */}
-      <div className="relative w-full max-w-md bg-[#161616] border border-white/10 rounded-2xl shadow-2xl overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
-        {/* Subtle glow effect */}
-        <div className="absolute -top-20 -right-20 w-40 h-40 bg-[#E2F835]/10 rounded-full blur-[80px] pointer-events-none"></div>
-
-        <div className="p-6 relative z-10">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-xl font-bold text-white tracking-tight">{title}</h3>
-            <button 
-              onClick={onClose}
-              className="p-1 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          
-          <div className="mt-2">
-            {children}
-          </div>
+      {/* Modal panel */}
+      <div 
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-[0_20px_50px_rgba(11,22,40,0.15)] overflow-hidden animate-scale-in border border-white/50"
+        style={{ zIndex: 100000 }}
+      >
+        {/* Top gradient accent */}
+        <div className="h-1.5 bg-[#0B57D0]" />
+        
+        {/* Header */}
+        <div className="px-6 py-5 flex justify-between items-center border-b border-gray-100 bg-white">
+          <h3 className="text-[20px] font-extrabold text-[#111111] tracking-tight">{title}</h3>
+          <button 
+            onClick={onClose}
+            className="w-10 h-10 rounded-xl bg-white hover:bg-red-50 border border-gray-100 flex items-center justify-center text-gray-400 hover:text-red-500 transition-all duration-300 shadow-sm hover:scale-105"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        
+        {/* Content - scrollable */}
+        <div className="px-6 py-5 overflow-y-auto max-h-[70vh]">
+          {children}
         </div>
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

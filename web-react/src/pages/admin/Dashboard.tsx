@@ -18,17 +18,17 @@ const Dashboard = () => {
   }, []);
 
   const cards = [
-    { title: 'Total Users', value: stats.totalUsers.toLocaleString(), icon: Users, color: 'from-brand-lime to-yellow-400' },
-    { title: 'Premium Members', value: stats.premiumUsers.toLocaleString(), icon: Activity, color: 'from-brand-lime to-yellow-400' },
-    { title: 'Revenue (INR)', value: `₹${(stats.estimatedRevenue).toLocaleString()}`, icon: TrendingUp, color: 'from-brand-lime to-yellow-400' },
-    { title: 'Active Subscriptions', value: stats.premiumUsers.toString(), icon: CreditCard, color: 'from-brand-lime to-yellow-400' },
+    { title: 'Total Users', value: stats.totalUsers.toLocaleString(), icon: Users, color: 'text-brand-primary bg-brand-blue-light' },
+    { title: 'Premium Members', value: stats.premiumUsers.toLocaleString(), icon: Activity, color: 'text-brand-primary bg-brand-blue-light' },
+    { title: 'Revenue (INR)', value: `₹${(stats.estimatedRevenue).toLocaleString()}`, icon: TrendingUp, color: 'text-green-600 bg-green-100' },
+    { title: 'Active Subscriptions', value: stats.premiumUsers.toString(), icon: CreditCard, color: 'text-purple-600 bg-purple-100' },
   ];
 
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight text-white">Overview</h2>
-        <p className="text-gray-400 mt-1">Monitor your platform's performance and revenue.</p>
+        <h2 className="text-3xl font-bold tracking-tight text-brand-secondary">Overview</h2>
+        <p className="text-gray-500 mt-1">Monitor your platform's performance and revenue.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -38,19 +38,19 @@ const Dashboard = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.1 }}
-            className="bg-[#1a1a1a] border border-white/5 p-6 rounded-2xl relative overflow-hidden group"
+            className="bg-white border border-brand-border p-6 rounded-2xl relative overflow-hidden group shadow-sm hover:border-brand-primary/30 transition-all"
           >
-            <div className={`absolute inset-0 bg-gradient-to-br ${card.color} opacity-0 group-hover:opacity-10 transition-opacity duration-500`} />
+            <div className={`absolute inset-0 bg-brand-blue-light opacity-0 group-hover:opacity-10 transition-opacity duration-500`} />
             
-            <div className="flex items-center justify-between mb-4">
-              <div className={`p-3 rounded-xl bg-gradient-to-br ${card.color} bg-opacity-10 text-brand-navy shadow-lg`}>
+            <div className="flex items-center justify-between mb-4 relative z-10">
+              <div className={`p-3 rounded-xl ${card.color} shadow-sm border border-brand-border`}>
                 <card.icon size={24} />
               </div>
             </div>
             
-            <div>
-              <p className="text-gray-400 text-sm font-medium">{card.title}</p>
-              <h3 className="text-3xl font-bold text-white mt-1">{card.value}</h3>
+            <div className="relative z-10">
+              <p className="text-gray-500 text-sm font-medium">{card.title}</p>
+              <h3 className="text-3xl font-bold text-brand-secondary mt-1 tracking-tight">{card.value}</h3>
             </div>
           </motion.div>
         ))}

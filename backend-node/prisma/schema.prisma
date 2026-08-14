@@ -14,7 +14,6 @@ datasource db {
 enum Role {
   SUPERADMIN
   ADMIN
-  FACULTY
   STUDENT
 }
 
@@ -25,6 +24,7 @@ model User {
   password       String?
   fullName       String?
   role           Role           @default(STUDENT)
+  isBlocked      Boolean        @default(false)
   isPremium      Boolean        @default(false)
   premiumExpiry  DateTime?
   createdAt      DateTime       @default(now())
@@ -34,9 +34,9 @@ model User {
   // Relations
   devices        Device[]
   progress       UserProgress[]
-  subscriptions  Subscription[]
+  programSubscriptions ProgramSubscription[]
+  reactivationHistory  ReactivationHistory[]
   bookmarks      Bookmark[]
-  quizAttempts   QuizAttempt[]
 }
 
 model Device {
@@ -49,19 +49,30 @@ model Device {
   isActive       Boolean   @default(true) // For single-device lockout
 }
 
-model Course {
+model Program {
   id             String    @id @default(uuid())
   title          String
+  monthName      String    // e.g., "August"
+  year           Int       // e.g., 2025
+  thumbnail      String?
+  banner         String?
   description    String?
+  price          Float     @default(0.0)
+  status         String    @default("DRAFT") // DRAFT, PUBLISHED
+  accessDays     Int       @default(90)
+  createdAt      DateTime  @default(now())
+  
   modules        Module[]
+  subscriptions  ProgramSubscription[]
 }
 
 model Module {
   id             String    @id @default(uuid())
   title          String
   orderIndex     Int
-  courseId       String
-  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  isPublished    Boolean   @default(true)
+  programId      String
+  program        Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
   parentId       String?
   parent         Module?   @relation("ModuleHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
   children       Module[]  @relation("ModuleHierarchy")
@@ -76,11 +87,11 @@ model Video {
   orderIndex     Int
   scheduledDate  DateTime? // Used to dynamically group into Month -> Week -> Day
   isFree         Boolean   @default(false) // First 3 videos will be free
+  isPublished    Boolean   @default(true)
   moduleId       String
   module         Module    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   progress       UserProgress[]
   bookmarks      Bookmark[]
-  quiz           Quiz?
 }
 
 
@@ -97,41 +108,7 @@ model Bookmark {
   video          Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
 }
 
-model Quiz {
-  id             String    @id @default(uuid())
-  title          String
-  videoId        String    @unique
-  video          Video     @relation(fields: [videoId], references: [id], onDelete: Cascade)
-  questions      Question[]
-  attempts       QuizAttempt[]
-}
 
-model QuizAttempt {
-  id        String   @id @default(uuid())
-  userId    String
-  quizId    String
-  score     Int?
-  createdAt DateTime @default(now())
-
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
-}
-
-model Question {
-  id             String    @id @default(uuid())
-  quizId         String
-  quiz           Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  text           String
-  options        Option[]
-}
-
-model Option {
-  id             String    @id @default(uuid())
-  questionId     String
-  question       Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  text           String
-  isCorrect      Boolean   @default(false)
-}
 
 model UserProgress {
   id             String    @id @default(uuid())
@@ -146,13 +123,61 @@ model UserProgress {
   @@unique([userId, videoId])
 }
 
-model Subscription {
-  id             String    @id @default(uuid())
-  userId         String
-  razorpayOrderId String?
+model ProgramSubscription {
+  id                String    @id @default(uuid())
+  userId            String
+  programId         String
+  razorpayOrderId   String?
   razorpayPaymentId String?
-  status         String    @default("pending") // pending, active, expired
-  createdAt      DateTime  @default(now())
+  startDate         DateTime  @default(now())
+  endDate           DateTime
+  status            String    @default("ACTIVE") // ACTIVE, EXPIRED
+  createdAt         DateTime  @default(now())
   
-  user           User      @relation(fields: [userId], references: [id])
+  user              User      @relation(fields: [userId], references: [id])
+  program           Program   @relation(fields: [programId], references: [id])
+  reactivations     ReactivationHistory[]
+}
+
+model ReactivationHistory {
+  id               String    @id @default(uuid())
+  subscriptionId   String
+  reactivatedById  String    // Admin who did it
+  reactivationDays Int
+  notes            String?
+  createdAt        DateTime  @default(now())
+  
+  subscription     ProgramSubscription @relation(fields: [subscriptionId], references: [id])
+  reactivatedBy    User                @relation(fields: [reactivatedById], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model SiteSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+model Course {
+  id             String    @id @default(uuid())
+  title          String
+  description    String?
+  thumbnail      String?
+  price          Float     @default(0.0)
+  level          String    @default("Beginner")
+  topic          String    @default("General")
+  rating         Float     @default(5.0)
+  reviewsCount   Int       @default(0)
+  isPublished    Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }

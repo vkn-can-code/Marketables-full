@@ -14,8 +14,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appDarkBlue,
-      appBar: AppBar(title: Text('Notification Settings'), backgroundColor: appDarkBlue, elevation: 0),
+      backgroundColor: appBackground,
+      appBar: AppBar(title: Text('Notification Settings'), backgroundColor: appBackground, elevation: 0),
       body: ListView(
         padding: EdgeInsets.all(24),
         children: [
@@ -34,7 +34,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       title: Text(title, style: TextStyle(color: Colors.white)),
       subtitle: Text(sub, style: TextStyle(color: Colors.white54)),
       value: val,
-      activeColor: appYellow,
+      activeColor: appPrimary,
       onChanged: onChanged,
     );
   }

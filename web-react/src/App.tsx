@@ -1,30 +1,39 @@
 import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import PublicLayout from './layouts/PublicLayout';
 import AdminLayout from './layouts/AdminLayout';
 import Overview from './pages/admin/Overview';
+import CourseManagement from './pages/admin/CourseManagement';
 import ContentManagement from './pages/admin/ContentManagement';
 import UserManagement from './pages/admin/UserManagement';
-import QuizManagement from './pages/admin/QuizManagement';
+import PriceManagement from './pages/admin/PriceManagement';
 
-import FacultyLayout from './layouts/FacultyLayout';
-import FacultyDashboard from './pages/faculty/Dashboard';
-import FacultyCourses from './pages/faculty/FacultyCourses';
-import VideoUpload from './pages/faculty/VideoUpload';
-import FacultyQuizzes from './pages/faculty/FacultyQuizzes';
 
+import Landing from './pages/Landing';
+import Catalog from './pages/Catalog';
+import ProgramDetails from './pages/ProgramDetails';
+import Business from './pages/Business';
 import Login from './pages/Login';
+import Register from './pages/Register';
 import CheckoutPage from './pages/CheckoutPage';
 import PaymentSuccess from './pages/PaymentSuccess';
+import DownloadApp from './pages/DownloadApp';
+
+import StudentLayout from './pages/student/StudentLayout';
+import StudentDashboard from './pages/student/Dashboard';
+import StudentCourseView from './pages/student/CourseView';
+import StudentVideoPlayerView from './pages/student/VideoPlayerView';
 
 function App() {
-  // Read initial auth state from localStorage to persist across refreshes
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(!!localStorage.getItem('token'));
-  const [userRole, setUserRole] = useState<'admin' | 'faculty' | null>(() => {
+  const [userRole, setUserRole] = useState<'admin' | 'student' | null>(() => {
     const userStr = localStorage.getItem('user');
     if (userStr) {
       try {
         const user = JSON.parse(userStr);
-        return user.role?.toLowerCase() === 'faculty' ? 'faculty' : 'admin';
+        const roleStr = user.role?.toLowerCase();
+        if (roleStr === 'student') return 'student';
+        return 'admin';
       } catch (e) {
         return null;
       }
@@ -32,47 +41,78 @@ function App() {
     return null;
   });
 
+  const handleLogout = () => {
+    localStorage.clear(); 
+    setIsAuthenticated(false); 
+    setUserRole(null);
+  };
+
+  const getRedirectPath = () => {
+    const redirectUrl = sessionStorage.getItem('redirectUrl');
+    if (redirectUrl) {
+      sessionStorage.removeItem('redirectUrl');
+      return redirectUrl;
+    }
+    if (userRole === 'student') return '/student'; 
+    return '/admin';
+  };
+
   return (
     <Router>
-      <div className="min-h-screen bg-[#111111] text-white selection:bg-[#E2F835]/30 font-sans">
+      <div className="min-h-screen bg-gray-50 text-gray-900 selection:bg-brand-blue-light selection:text-brand-primary font-sans">
         <Routes>
-          {/* Public Login Route */}
+          {/* Public Routes with Shared Layout */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<Landing />} />
+            <Route path="/browse" element={<Catalog />} />
+            <Route path="/program/:id" element={<ProgramDetails />} />
+            <Route path="/business" element={<Business />} />
+          </Route>
+
+          {/* Standalone Public Routes */}
           <Route 
             path="/login" 
-            element={isAuthenticated ? <Navigate to={userRole === 'faculty' ? "/faculty" : "/admin"} replace /> : <Login onLogin={(role) => { setIsAuthenticated(true); setUserRole(role); }} />} 
+            element={isAuthenticated ? <Navigate to={getRedirectPath()} replace /> : <Login onLogin={(role) => { setIsAuthenticated(true); setUserRole(role as 'admin' | 'student'); }} />} 
+          />
+          <Route 
+            path="/register" 
+            element={isAuthenticated ? <Navigate to={getRedirectPath()} replace /> : <Register onLogin={(role) => { setIsAuthenticated(true); setUserRole(role as 'admin' | 'student'); }} />} 
           />
 
-          {/* Protected Admin Routes */}
           <Route 
             path="/admin" 
-            element={isAuthenticated && userRole === 'admin' ? <AdminLayout onLogout={() => {localStorage.clear(); setIsAuthenticated(false); setUserRole(null);}} /> : <Navigate to="/login" replace />}
+            element={isAuthenticated && userRole === 'admin' ? <AdminLayout onLogout={handleLogout} /> : <Navigate to="/login" replace />}
           >
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<Overview />} />
+            <Route path="courses" element={<CourseManagement />} />
             <Route path="content" element={<ContentManagement />} />
             <Route path="users" element={<UserManagement />} />
-            <Route path="quizzes" element={<QuizManagement />} />
+            <Route path="pricing" element={<PriceManagement />} />
           </Route>
 
-          {/* Protected Faculty Routes */}
+
+
+          {/* Protected Student Routes */}
           <Route 
-            path="/faculty" 
-            element={isAuthenticated && userRole === 'faculty' ? <FacultyLayout onLogout={() => {localStorage.clear(); setIsAuthenticated(false); setUserRole(null);}} /> : <Navigate to="/login" replace />}
+            path="/student" 
+            element={isAuthenticated && userRole === 'student' ? <StudentLayout onLogout={handleLogout} /> : <Navigate to="/login" replace />}
           >
             <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<FacultyDashboard />} />
-            <Route path="courses" element={<FacultyCourses />} />
-            <Route path="upload" element={<VideoUpload />} />
-            <Route path="quizzes" element={<FacultyQuizzes />} />
+            <Route path="home" element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<StudentDashboard />} />
+            <Route path="courses" element={<StudentCourseView />} />
+            <Route path="program/:id" element={<StudentCourseView />} />
+            <Route path="video/:videoId" element={<StudentVideoPlayerView />} />
           </Route>
 
-          {/* Payment Routes (Accessed via Mobile Deep Link) */}
-          <Route path="/checkout/:userId" element={<CheckoutPage />} />
+          {/* Payment Routes (Accessed via Web or Deep Link) */}
+          <Route path="/checkout/:programId" element={<CheckoutPage />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
+          <Route path="/download-app" element={<DownloadApp />} />
 
-          {/* Redirect root to login */}
-          <Route path="/" element={<Navigate to={isAuthenticated ? (userRole === 'faculty' ? "/faculty" : "/admin") : "/login"} replace />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* Fallback route */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
     </Router>

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile_flutter/providers/app_state.dart';
-import 'package:mobile_flutter/main.dart'; // for colors
+import 'package:mobile_flutter/main.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class ProfileDashboardScreen extends StatefulWidget {
   @override
@@ -24,105 +25,144 @@ class _ProfileDashboardScreenState extends State<ProfileDashboardScreen> {
     final profile = appState.profileData;
     
     return Scaffold(
-      backgroundColor: appDarkBlue,
+      backgroundColor: appBackground,
       appBar: AppBar(
-        title: Text('Profile & Settings'),
-        backgroundColor: appDarkBlue,
+        title: const Text('Profile & Settings', style: TextStyle(color: appText, fontWeight: FontWeight.bold)),
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        iconTheme: const IconThemeData(color: appPrimary),
       ),
       body: ListView(
-        padding: EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 120), // Bottom padding for nav bar
+        physics: const BouncingScrollPhysics(),
         children: [
           // Profile Header
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 40,
-                backgroundColor: appYellow.withOpacity(0.2),
-                child: Icon(Icons.person, size: 40, color: appYellow),
-              ),
-              SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      profile?['fullName'] ?? profile?['email'] ?? profile?['phoneNumber'] ?? 'Student Trader',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      (profile?['isPremium'] ?? false) ? 'Premium Plan' : 'Free Plan',
-                      style: TextStyle(color: (profile?['isPremium'] ?? false) ? appYellow : Colors.white70),
-                    ),
-                  ],
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: appSurface,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 20, offset: const Offset(0, 10)),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(color: appPrimary.withOpacity(0.2), blurRadius: 15, spreadRadius: 2)
+                    ]
+                  ),
+                  child: CircleAvatar(
+                    radius: 40,
+                    backgroundColor: appPrimary.withOpacity(0.1),
+                    child: const Icon(Icons.person, size: 40, color: appPrimary),
+                  ),
                 ),
-              ),
-              IconButton(
-                icon: Icon(Icons.edit, color: Colors.white70),
-                onPressed: () {
-                  // Navigate to Edit Profile
-                },
-              ),
-            ],
-          ),
-          SizedBox(height: 40),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile?['fullName'] ?? profile?['phoneNumber'] ?? 'Student Trader',
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: appText),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        (profile?['isPremium'] ?? false) ? 'Premium Plan' : 'Free Plan',
+                        style: TextStyle(
+                          color: (profile?['isPremium'] ?? false) ? appPrimary : appText.withOpacity(0.6), 
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_square, color: appPrimary),
+                  onPressed: () {
+                    context.push('/profile/edit');
+                  },
+                ),
+              ],
+            ),
+          ).animate().slideY(begin: 0.1, duration: 400.ms, curve: Curves.easeOutCubic).fade(),
+          
+          const SizedBox(height: 32),
           
           // Settings Menu
-          _buildMenuSection('Account Settings'),
-          _buildMenuItem(context, Icons.person_outline, 'Edit Profile', '/profile/edit'),
-          _buildMenuItem(context, Icons.security, 'Security Settings', '/profile/security'),
-          _buildMenuItem(context, Icons.notifications_none, 'Notification Settings', '/profile/notifications'),
+          _buildMenuSection('Account Settings', 100),
+          _buildMenuItem(context, Icons.person_outline, 'Edit Profile', '/profile/edit', 150),
+          _buildMenuItem(context, Icons.security, 'Security Settings', '/profile/security', 200),
+          _buildMenuItem(context, Icons.notifications_none, 'Notification Settings', '/profile/notifications', 250),
           
-          SizedBox(height: 24),
-          _buildMenuSection('Billing & Subscriptions'),
-          _buildMenuItem(context, Icons.credit_card, 'Subscription & Billing', '/profile/billing'),
-          _buildMenuItem(context, Icons.history, 'Payment History', '/profile/payments'),
+          const SizedBox(height: 32),
+          _buildMenuSection('Billing & Subscriptions', 300),
+          _buildMenuItem(context, Icons.credit_card, 'Subscription & Billing', '/profile/billing', 350),
+          _buildMenuItem(context, Icons.history, 'Payment History', '/profile/payments', 400),
           
-          SizedBox(height: 40),
+          const SizedBox(height: 48),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.redAccent.withOpacity(0.1),
               foregroundColor: Colors.redAccent,
-              padding: EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              elevation: 0,
             ),
-            onPressed: () {
+            onPressed: () async {
+              // Logout logic
+              final storage = const FlutterSecureStorage();
+              await storage.delete(key: 'jwt_token');
               context.go('/');
             },
-            child: Text('Log Out'),
-          ),
+            child: const Text('Log Out', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ).animate().slideY(begin: 0.2, delay: 500.ms, duration: 400.ms, curve: Curves.easeOutCubic).fade(),
         ],
       ),
     );
   }
 
-  Widget _buildMenuSection(String title) {
+  Widget _buildMenuSection(String title, int delayMs) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
+      padding: const EdgeInsets.only(bottom: 16.0, left: 8.0),
       child: Text(
-        title,
-        style: TextStyle(color: appYellow, fontSize: 16, fontWeight: FontWeight.bold),
+        title.toUpperCase(),
+        style: TextStyle(color: appText.withOpacity(0.4), fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2),
       ),
-    );
+    ).animate().fadeIn(delay: Duration(milliseconds: delayMs));
   }
 
-  Widget _buildMenuItem(BuildContext context, IconData icon, String title, String route) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Container(
-        padding: EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, color: Colors.white70),
+  Widget _buildMenuItem(BuildContext context, IconData icon, String title, String route, int delayMs) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: appSurface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
       ),
-      title: Text(title, style: TextStyle(color: Colors.white)),
-      trailing: Icon(Icons.chevron_right, color: Colors.white38),
-      onTap: () {
-        context.push(route);
-      },
-    );
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: appPrimary.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: appPrimary, size: 22),
+        ),
+        title: Text(title, style: const TextStyle(color: appText, fontWeight: FontWeight.w600, fontSize: 16)),
+        trailing: Icon(Icons.chevron_right, color: appText.withOpacity(0.3)),
+        onTap: () {
+          context.push(route);
+        },
+      ),
+    ).animate().slideX(begin: 0.1, delay: Duration(milliseconds: delayMs), duration: 400.ms, curve: Curves.easeOutCubic).fade();
   }
 }

@@ -1,20 +1,24 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 const PaymentSuccess = () => {
-  useEffect(() => {
-    // Attempt to deep-link back to the mobile app
-    // e.g., window.location.href = 'marketables://payment-success';
-    const timer = setTimeout(() => {
-      window.location.href = 'marketables://payment-success';
-    }, 2000);
+  const navigate = useNavigate();
 
-    return () => clearTimeout(timer);
-  }, []);
+  const handleReturn = () => {
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (isMobile) {
+      window.location.assign('marketable://payment/success');
+    } else {
+      navigate('/student');
+    }
+  };
+  // Automatic redirection to custom schemes without user gestures is often blocked by browsers.
+  // We rely on the user clicking the "Return to App Manually" button instead.
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-white flex items-center justify-center p-4">
       <motion.div 
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -29,17 +33,17 @@ const PaymentSuccess = () => {
           <CheckCircle2 size={48} className="text-emerald-500" />
         </motion.div>
         
-        <h1 className="text-3xl font-bold text-white mb-3">Payment Successful!</h1>
-        <p className="text-gray-400 mb-8">
+        <h1 className="text-3xl font-bold text-brand-secondary mb-3">Payment Successful!</h1>
+        <p className="text-gray-500 mb-8">
           Your account has been upgraded. You are being redirected back to the app...
         </p>
 
-        <a 
-          href="marketables://payment-success"
-          className="inline-block px-8 py-3 rounded-full bg-white/10 text-white font-medium hover:bg-white/20 transition-colors"
+        <button 
+          onClick={handleReturn}
+          className="inline-block px-8 py-3 rounded-full bg-brand-primary text-white font-medium hover:bg-blue-700 transition-colors cursor-pointer"
         >
-          Return to App Manually
-        </a>
+          Continue to Dashboard
+        </button>
       </motion.div>
     </div>
   );

@@ -11,7 +11,7 @@ class ChapterCompletionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appDarkBlue,
+      backgroundColor: appBackground,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -26,7 +26,7 @@ class ChapterCompletionScreen extends StatelessWidget {
                 height: 250,
                 repeat: true,
                 errorBuilder: (context, error, stackTrace) => 
-                    Icon(Icons.star, size: 100, color: appYellow), // Fallback
+                    Icon(Icons.star, size: 100, color: appPrimary), // Fallback
               ),
               SizedBox(height: 32),
               Text(
@@ -35,7 +35,7 @@ class ChapterCompletionScreen extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.bold,
-                  color: appYellow,
+                  color: appPrimary,
                 ),
               ),
               SizedBox(height: 16),
@@ -59,8 +59,8 @@ class ChapterCompletionScreen extends StatelessWidget {
               Spacer(),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: appYellow,
-                  foregroundColor: appDarkBlue,
+                  backgroundColor: appPrimary,
+                  foregroundColor: appBackground,
                   padding: EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),

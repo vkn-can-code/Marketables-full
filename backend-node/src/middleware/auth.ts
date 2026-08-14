@@ -6,7 +6,7 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
     role: Role;
-    isPremium: boolean;
+    deviceId?: string;
   };
 }
 
@@ -16,9 +16,22 @@ export const authenticateJWT = (req: AuthenticatedRequest, res: Response, next: 
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
 
-    jwt.verify(token, process.env.JWT_SECRET as string, (err: any, decoded: any) => {
+    const secret = process.env.JWT_SECRET || 'fallback_secret';
+    jwt.verify(token, secret, async (err: any, decoded: any) => {
       if (err) {
         return res.status(403).json({ error: 'Invalid or expired token' });
+      }
+
+      // Check single device lockout if deviceId is present
+      if (decoded.deviceId) {
+        const { prisma } = require('../prisma');
+        const activeDevice = await prisma.device.findFirst({
+          where: { deviceId: decoded.deviceId, userId: decoded.id, isActive: true }
+        });
+
+        if (!activeDevice) {
+          return res.status(401).json({ error: 'Session expired or logged in from another device', logoutRequired: true });
+        }
       }
 
       req.user = decoded;

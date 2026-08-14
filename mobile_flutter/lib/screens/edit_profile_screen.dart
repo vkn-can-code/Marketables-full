@@ -33,8 +33,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appDarkBlue,
-      appBar: AppBar(title: Text('Edit Profile'), backgroundColor: appDarkBlue, elevation: 0),
+      backgroundColor: appBackground,
+      appBar: AppBar(title: Text('Edit Profile'), backgroundColor: appBackground, elevation: 0),
       body: ListView(
         padding: EdgeInsets.all(24),
         children: [
@@ -43,16 +43,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               children: [
                 CircleAvatar(
                   radius: 50,
-                  backgroundColor: appYellow.withOpacity(0.2),
-                  child: Icon(Icons.person, size: 50, color: appYellow),
+                  backgroundColor: appPrimary.withOpacity(0.2),
+                  child: Icon(Icons.person, size: 50, color: appPrimary),
                 ),
                 Positioned(
                   bottom: 0,
                   right: 0,
                   child: CircleAvatar(
-                    backgroundColor: appYellow,
+                    backgroundColor: appPrimary,
                     radius: 18,
-                    child: Icon(Icons.camera_alt, size: 18, color: appDarkBlue),
+                    child: Icon(Icons.camera_alt, size: 18, color: appBackground),
                   ),
                 ),
               ],
@@ -68,8 +68,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           SizedBox(height: 40),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: appYellow,
-              foregroundColor: appDarkBlue,
+              backgroundColor: appPrimary,
+              foregroundColor: appBackground,
               padding: EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),

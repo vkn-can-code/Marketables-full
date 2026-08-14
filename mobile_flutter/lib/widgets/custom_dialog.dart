@@ -33,7 +33,6 @@ class CustomDialog extends StatelessWidget {
   }) {
     return showDialog<T>(
       context: context,
-      backgroundColor: Colors.transparent,
       builder: (context) => CustomDialog(
         title: title,
         description: description,

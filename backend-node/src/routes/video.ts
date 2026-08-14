@@ -5,7 +5,7 @@ import { authenticateJWT, authorizeRoles, AuthenticatedRequest } from '../middle
 
 const router = Router();
 
-const CF_ACCOUNT_ID = process.env.CF_ACCOUNT_ID || 'dummy_account';
+const CF_ACCOUNT_ID = process.env.CF_ACCOUNT_ID || '3fc15be46dccaf05dbb15b19d2f6d7df';
 const CF_JWK_KEY_ID = process.env.CF_JWK_KEY_ID || 'dummy_key_id';
 const CF_JWK_PEM = process.env.CF_JWK_PEM || 'dummy_pem'; // The private key in PEM format
 
@@ -15,48 +15,68 @@ router.get('/:videoId/stream-token', authenticateJWT, async (req: AuthenticatedR
     const { videoId } = req.params;
 
     const video = await prisma.video.findUnique({
-      where: { id: videoId },
-      include: { module: { include: { course: true } } }
-    });
+      where: { id: videoId as string },
+      include: { module: { include: { program: true } } }
+    }) as any;
 
     if (!video) {
       res.status(404).json({ error: 'Video not found' });
       return;
     }
 
-    // Freemium logic check
-    if (!video.isFree && !user.isPremium) {
-      res.status(403).json({ 
-        error: 'Premium upgrade required', 
-        upgradeRequired: true 
+    // Subscription logic check (Admins can bypass)
+    if (!video.isFree && user.role !== 'ADMIN' && user.role !== 'SUPERADMIN') {
+      const activeSub = await prisma.programSubscription.findFirst({
+        where: {
+          userId: user.id,
+          programId: video.module.program.id,
+          status: 'ACTIVE'
+        }
       });
-      return;
+      
+      const now = new Date();
+      if (!activeSub || now < activeSub.startDate || now > activeSub.endDate) {
+        res.status(403).json({ 
+          error: 'Program subscription required or expired', 
+          upgradeRequired: true 
+        });
+        return;
+      }
     }
 
-    // Generate short-lived (e.g. 2 hours) Cloudflare Stream signed JWT
-    // The payload for Cloudflare Stream requires `sub` to be the video ID and `kid` in the header
-    const token = jwt.sign(
-      {
-        sub: video.videoUrlOrId,
-        exp: Math.floor(Date.now() / 1000) + (2 * 60 * 60), // 2 hours
-        // Optional: restrict to specific IP or origin here using `accessRules`
-        accessRules: [
+    let token = '';
+    let streamUrl = '';
+
+    if (video.videoType === 'YOUTUBE' || video.videoUrlOrId.includes('youtu')) {
+      streamUrl = video.videoUrlOrId;
+    } else {
+      if (CF_JWK_PEM === 'dummy_pem') {
+        // Fallback to unsigned iframe URL if no keys are provided
+        streamUrl = `https://iframe.videodelivery.net/${video.videoUrlOrId}`;
+      } else {
+        // Generate short-lived (e.g. 2 hours) Cloudflare Stream signed JWT
+        token = jwt.sign(
           {
-            type: 'any',
-            action: 'allow'
-          }
-        ]
-      },
-      CF_JWK_PEM,
-      {
-        algorithm: 'RS256',
-        keyid: CF_JWK_KEY_ID
+            sub: video.videoUrlOrId,
+            exp: Math.floor(Date.now() / 1000) + (2 * 60 * 60), // 2 hours
+            accessRules: [{ type: 'any', action: 'allow' }]
+          },
+          CF_JWK_PEM,
+          { algorithm: 'RS256', keyid: CF_JWK_KEY_ID }
+        );
+        streamUrl = `https://iframe.videodelivery.net/${token}`;
       }
-    );
+    }
 
     res.json({ 
       token,
-      streamUrl: `https://customer-${CF_ACCOUNT_ID}.cloudflarestream.com/${token}/manifest/video.m3u8`
+      streamUrl,
+      videoDetails: {
+        title: video.title,
+        moduleTitle: video.module.title,
+        courseTitle: video.module.program.title,
+        programId: video.module.program.id
+      }
     });
 
   } catch (error) {
@@ -66,7 +86,7 @@ router.get('/:videoId/stream-token', authenticateJWT, async (req: AuthenticatedR
 });
 
 // Upload a Video (Faculty/Admin)
-router.post('/', authenticateJWT, authorizeRoles('SUPERADMIN', 'ADMIN', 'FACULTY'), async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', authenticateJWT, authorizeRoles('SUPERADMIN', 'ADMIN'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { title, videoUrlOrId, videoType, isFree, moduleId, scheduledDate } = req.body;
     

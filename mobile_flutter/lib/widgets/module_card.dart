@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_flutter/models/course_model.dart';
 import 'package:mobile_flutter/main.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ModuleCard extends StatelessWidget {
   final CourseModule module;
@@ -21,30 +22,62 @@ class ModuleCard extends StatelessWidget {
     return Container(
       margin: EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isLocked 
-            ? [const Color(0xFF131B36), const Color(0xFF0D142B)]
-            : [const Color(0xFF1A2447), const Color(0xFF131B36)],
-        ),
+        color: appSurface,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isLocked ? Colors.white.withOpacity(0.05) : appYellow.withOpacity(0.3),
+          color: isLocked ? Colors.grey[300]! : appPrimary.withOpacity(0.3),
           width: 1.0,
         ),
         boxShadow: isLocked ? [] : [
-          const BoxShadow(color: Colors.black38, blurRadius: 15, spreadRadius: -5),
+          BoxShadow(
+            color: Colors.black.withOpacity(0.2), 
+            blurRadius: 10, 
+            spreadRadius: 1,
+            offset: const Offset(0, 4)
+          ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Material(
           color: Colors.transparent,
             child: InkWell(
-              onTap: isLocked ? null : () {
-                if (module.videos.isNotEmpty) {
-                  context.push('/video', extra: {'video': module.videos.first, 'module': module});
+              onTap: () {
+                if (isLocked) {
+                  showDialog(
+                    context: context,
+                    builder: (BuildContext context) {
+                      return AlertDialog(
+                        backgroundColor: appBackground,
+                        title: Text('Upgrade to Premium', style: TextStyle(color: appText, fontWeight: FontWeight.bold)),
+                        content: Text('This is a premium module. Please visit our web portal to upgrade your account to unlock all modules.', style: TextStyle(color: appText.withOpacity(0.6))),
+                        actions: <Widget>[
+                          TextButton(
+                            child: Text('Cancel', style: TextStyle(color: appText)),
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                            },
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: appPrimary, foregroundColor: appBackground),
+                            child: Text('Upgrade Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              // Wait, we need the user ID. We can get it from Provider.
+                              // Actually we can just launch the web homepage and they can login/register.
+                              // Since we don't have user provider directly imported here easily, 
+                              // launching the main URL is a safe fallback.
+                              launchUrl(Uri.parse('http://10.0.2.2:5173/'), mode: LaunchMode.externalApplication);
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                } else {
+                  if (module.videos.isNotEmpty) {
+                    context.push('/video', extra: {'video': module.videos.first, 'module': module});
+                  }
                 }
               },
               child: Padding(
@@ -56,14 +89,14 @@ class ModuleCard extends StatelessWidget {
                       width: 60,
                       height: 60,
                       decoration: BoxDecoration(
-                        color: isLocked ? Colors.white.withOpacity(0.05) : appYellow.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: isLocked ? Colors.transparent : appYellow.withOpacity(0.5)),
+                        color: isLocked ? appBackground : appPrimary.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: isLocked ? Colors.transparent : appPrimary.withOpacity(0.2)),
                       ),
                       child: Center(
                         child: Icon(
                           isLocked ? Icons.lock : Icons.play_arrow_rounded,
-                          color: isLocked ? Colors.white38 : appYellow,
+                          color: isLocked ? appText.withOpacity(0.4) : appPrimary,
                           size: 32,
                         ),
                       ),
@@ -77,25 +110,25 @@ class ModuleCard extends StatelessWidget {
                           Text(
                             'Module ${index + 1}',
                             style: TextStyle(
-                              color: isLocked ? Colors.white38 : appYellow,
+                              color: isLocked ? appText.withOpacity(0.5) : appPrimary,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              letterSpacing: 1.2,
+                              letterSpacing: 1.0,
                             ),
                           ),
                           SizedBox(height: 4),
                           Text(
                             module.title,
                             style: TextStyle(
-                              color: isLocked ? Colors.white54 : Colors.white,
+                              color: isLocked ? appText.withOpacity(0.4) : appText,
                               fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                           SizedBox(height: 8),
                           Text(
                             '${module.videos.length} Videos',
-                            style: TextStyle(color: Colors.white54, fontSize: 13),
+                            style: TextStyle(color: appText.withOpacity(0.7), fontSize: 13, fontWeight: FontWeight.w500),
                           ),
                         ],
                       ),

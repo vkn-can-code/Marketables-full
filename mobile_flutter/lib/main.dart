@@ -5,6 +5,8 @@ import 'package:screen_protector/screen_protector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_flutter/services/auth_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+import 'package:app_links/app_links.dart';
 
 import 'package:provider/provider.dart';
 import 'package:mobile_flutter/providers/app_state.dart';
@@ -12,18 +14,22 @@ import 'package:mobile_flutter/screens/login_screen.dart';
 import 'package:mobile_flutter/screens/dashboard_screen.dart';
 import 'package:mobile_flutter/screens/video_player_screen.dart';
 import 'package:mobile_flutter/screens/profile_screen.dart';
+import 'package:mobile_flutter/screens/create_profile_screen.dart';
 import 'package:mobile_flutter/screens/edit_profile_screen.dart';
+import 'package:mobile_flutter/screens/notification_screen.dart';
 import 'package:mobile_flutter/screens/security_settings_screen.dart';
 import 'package:mobile_flutter/screens/notification_settings_screen.dart';
 import 'package:mobile_flutter/screens/subscription_billing_screen.dart';
 import 'package:mobile_flutter/screens/payment_history_screen.dart';
 import 'package:mobile_flutter/screens/bookmarks_screen.dart';
-import 'package:mobile_flutter/screens/quiz_screen.dart';
 import 'package:mobile_flutter/screens/chapter_completion_screen.dart';
 import 'package:mobile_flutter/models/course_model.dart';
 
-const Color appDarkBlue = Color(0xFF0B132B);
-const Color appYellow = Color(0xFFE2F835);
+const Color appBackground = Color(0xFFF5F5F7);
+const Color appSurface = Color(0xFFFFFFFF);
+const Color appPrimary = Color(0xFF0056D2);
+const Color appAccent = Color(0xFFEBF3FF);
+const Color appText = Color(0xFF1C1D1F);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -82,8 +88,16 @@ final GoRouter _router = GoRouter(
       pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: DashboardScreen()),
     ),
     GoRoute(
+      path: '/notifications',
+      pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: NotificationScreen()),
+    ),
+    GoRoute(
       path: '/profile',
       pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: ProfileDashboardScreen()),
+    ),
+    GoRoute(
+      path: '/profile/create',
+      pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: CreateProfileScreen()),
     ),
     GoRoute(
       path: '/profile/edit',
@@ -110,10 +124,7 @@ final GoRouter _router = GoRouter(
       path: '/bookmarks',
       pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: BookmarksScreen(videoId: state.extra as String? ?? '')),
     ),
-    GoRoute(
-      path: '/quiz',
-      pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: QuizScreen(videoId: state.extra as String? ?? '')),
-    ),
+
     GoRoute(
       path: '/chapter_complete',
       pageBuilder: (context, state) => buildPageWithDefaultTransition(context: context, state: state, child: ChapterCompletionScreen(chapterTitle: state.extra as String? ?? 'Awesome Chapter')),
@@ -136,7 +147,7 @@ final GoRouter _router = GoRouter(
           context: context, 
           state: state, 
           child: VideoPlayerScreen(
-            video: video ?? VideoItem(id: 'default', title: 'Video', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', type: VideoType.cloudflare, isFree: true, durationSeconds: 0),
+            video: video ?? VideoItem(id: 'default', title: 'Video', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4', type: VideoType.cloudflare, isFree: true, durationSeconds: 0),
             module: module,
           )
         );
@@ -145,19 +156,72 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class TraderApp extends StatelessWidget {
+class TraderApp extends StatefulWidget {
+  @override
+  _TraderAppState createState() => _TraderAppState();
+}
+
+class _TraderAppState extends State<TraderApp> {
+  late AppLinks _appLinks;
+  StreamSubscription<Uri>? _linkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    initDeepLinks();
+  }
+
+  Future<void> initDeepLinks() async {
+    _appLinks = AppLinks();
+    
+    final Uri? initialUri = await _appLinks.getInitialLink();
+    if (initialUri != null) {
+      _handleDeepLink(initialUri);
+    }
+    
+    _linkSubscription = _appLinks.uriLinkStream.listen((uri) {
+      _handleDeepLink(uri);
+    });
+  }
+
+  void _handleDeepLink(Uri uri) {
+    if (uri.scheme == 'marketables' && uri.host == 'payment') {
+      if (uri.path == '/success') {
+         // Refresh app state to clear premium lock and fetch new isPremium status
+         Provider.of<AppState>(context, listen: false).fetchTimeline();
+         // Route back to dashboard
+         _router.go('/dashboard');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Marketables',
+      title: 'Marketable',
       theme: ThemeData(
-        brightness: Brightness.dark,
-        primaryColor: appDarkBlue,
-        scaffoldBackgroundColor: appDarkBlue,
-        colorScheme: ColorScheme.dark(
-          primary: appYellow,
-          secondary: appYellow,
-          surface: appDarkBlue,
+        brightness: Brightness.light,
+        primaryColor: appPrimary,
+        scaffoldBackgroundColor: appBackground,
+        colorScheme: ColorScheme.light(
+          primary: appPrimary,
+          secondary: appPrimary,
+          surface: appSurface,
+        ),
+        textTheme: TextTheme(
+          bodyLarge: TextStyle(color: appText),
+          bodyMedium: TextStyle(color: appText),
+        ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: appSurface,
+          foregroundColor: appText,
+          elevation: 0,
         ),
       ),
       routerConfig: _router,

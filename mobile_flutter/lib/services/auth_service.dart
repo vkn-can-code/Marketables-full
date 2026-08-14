@@ -5,14 +5,21 @@ import 'package:mobile_number/mobile_number.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class AuthService {
   final storage = const FlutterSecureStorage();
-  final String baseUrl = kIsWeb ? 'http://localhost:3000/api/auth' : 'http://10.0.2.2:3000/api/auth';
+  final String baseUrl = 'https://themarketablestore.com/api/auth';
 
   Future<String?> getHardwareId() async {
-    if (kIsWeb) return 'web-device-id-mock';
+    if (kIsWeb) {
+      String? webId = await storage.read(key: 'web_device_id');
+      if (webId == null) {
+        webId = 'web-device-\${DateTime.now().millisecondsSinceEpoch}';
+        await storage.write(key: 'web_device_id', value: webId);
+      }
+      return webId;
+    }
     final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
     if (Platform.isAndroid) {
       final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
@@ -43,21 +50,13 @@ class AuthService {
     return null;
   }
 
-  Future<bool> login() async {
+  Future<bool> login(String phoneNumber) async {
     // 1. Get Hardware ID
     String? deviceId = await getHardwareId();
     if (deviceId == null) return false;
 
     // 2. Clear old token before logging in to prevent stale token bugs
     await storage.delete(key: 'jwt_token');
-
-    // 3. Fallback to SIM registration
-    String? phoneNumber = await getPhoneNumberFromSim();
-    
-    // In a real app, if `phoneNumber` is null (e.g. iOS), we'd trigger an SMS OTP flow here.
-    if (phoneNumber == null) {
-      phoneNumber = "+1234567890"; // Mocking for iOS/Demo purposes
-    }
 
     try {
       final response = await http.post(
@@ -77,6 +76,86 @@ class AuthService {
       }
     } catch (e) {
       print("Login API error: $e");
+    }
+    return false;
+  }
+
+  Future<bool> msg91Login(String token) async {
+    // 1. Get Hardware ID
+    String? deviceId = await getHardwareId();
+    if (deviceId == null) return false;
+
+    // 2. Clear old token before logging in to prevent stale token bugs
+    await storage.delete(key: 'jwt_token');
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/msg91-login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'access-token': token,
+          'deviceId': deviceId,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        await storage.write(key: 'jwt_token', value: data['token']);
+        await storage.write(key: 'user_id', value: data['user']['id']);
+        return true;
+      } else {
+        print("MSG91 Login API failed: ${response.statusCode} - ${response.body}");
+      }
+    } catch (e) {
+      print("MSG91 Login API error: $e");
+    }
+    return false;
+  }
+
+  Future<bool> sendOtp(String phoneNumber) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/send-otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'phoneNumber': phoneNumber,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return true;
+      }
+    } catch (e) {
+      print("Send OTP API error: $e");
+    }
+    return false;
+  }
+
+  Future<bool> verifyOtp(String phoneNumber, String otp) async {
+    String? deviceId = await getHardwareId();
+    if (deviceId == null) return false;
+
+    await storage.delete(key: 'jwt_token');
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/verify-otp'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'phoneNumber': phoneNumber,
+          'otp': otp,
+          'deviceId': deviceId,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        await storage.write(key: 'jwt_token', value: data['token']);
+        await storage.write(key: 'user_id', value: data['user']['id']);
+        return true;
+      }
+    } catch (e) {
+      print("Verify OTP API error: $e");
     }
     return false;
   }

@@ -7,8 +7,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        'brand-navy': '#0B132B',
-        'brand-lime': '#E2F835',
+        'brand-primary': '#0056D2',
+        'brand-secondary': '#1C1D1F',
+        'brand-light': '#F5F5F7',
+        'brand-border': '#D1D7DC',
+        'brand-blue-light': '#EBF3FF',
       }
     },
   },

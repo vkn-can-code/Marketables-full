@@ -1,4 +1,4 @@
-package com.marketables.trading.mobile_flutter
+package com.developerlab.marketable
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile_flutter/providers/app_state.dart';
 import 'package:mobile_flutter/main.dart'; // for colors
-import 'dart:ui';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   @override
@@ -11,82 +12,71 @@ class AnalyticsScreen extends StatefulWidget {
 
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<AppState>(context, listen: false).fetchUserAnalytics();
-    });
-  }
-
-  String _formatScreenTime(int totalSeconds) {
-    int hours = totalSeconds ~/ 3600;
-    int minutes = (totalSeconds % 3600) ~/ 60;
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    }
-    return '${minutes}m';
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appDarkBlue,
+      backgroundColor: appBackground,
       appBar: AppBar(
-        title: const Text('My Analytics', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: appDarkBlue,
+        backgroundColor: appSurface,
         elevation: 0,
+        title: const Text('Dashboard', style: TextStyle(color: appText, fontWeight: FontWeight.bold, fontSize: 24)),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_today_outlined, color: appText, size: 24),
+            onPressed: () {},
+          ),
+          const SizedBox(width: 16),
+        ],
       ),
       body: Consumer<AppState>(
         builder: (context, appState, child) {
           if (appState.isLoadingAnalytics) {
-            return const Center(child: CircularProgressIndicator(color: appYellow));
+            return const Center(child: CircularProgressIndicator(color: appPrimary));
           }
 
-          final data = appState.analyticsData;
-          if (data == null) {
-            return const Center(child: Text("No analytics data found.", style: TextStyle(color: Colors.white70)));
-          }
+          final data = appState.analyticsData ?? {};
+          final videoProgress = data['videoProgress'] ?? {};
+          final totalVideos = videoProgress['total'] ?? 0;
+          final completedVideos = videoProgress['watched'] ?? 0;
+          final remainingVideos = videoProgress['remaining'] ?? 0;
+          final overallProgress = videoProgress['completionPercentage'] ?? 0;
+          final streak = videoProgress['streak'] ?? 0;
+          final totalScreenTimeSec = data['totalScreenTimeSec'] ?? 0;
+          final hoursLearned = (totalScreenTimeSec / 3600.0).toStringAsFixed(1);
+          
+          final activePrograms = appState.programs.where((p) => p.progressPercentage > 0).toList();
+          final String lastProgramTitle = activePrograms.isNotEmpty ? activePrograms.first.title : 'No active courses';
 
-          final int totalVideos = appState.currentCourse?.modules.fold(0, (sum, m) => sum! + (m.videos.length)) ?? 0;
-          final int watchedVideos = data['totalVideosWatched'] ?? 0;
-          final double watchProgress = totalVideos > 0 ? watchedVideos / totalVideos : 0.0;
-          final int screenTimeSec = data['totalScreenTimeSec'] ?? 0;
 
           return ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 120), // Padding for nav bar
+            physics: const BouncingScrollPhysics(),
             children: [
-              _buildStatCard(
-                context: context,
-                title: "App Screen Time",
-                value: _formatScreenTime(screenTimeSec),
-                icon: Icons.timer,
-                color: Colors.blueAccent,
-                subtitle: "Time spent learning in-app",
+              _buildLearningProgressCard(overallProgress, totalVideos, completedVideos, remainingVideos),
+              const SizedBox(height: 32),
+              
+
+              
+              const Text('Activity Overview', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: appText)),
+              const SizedBox(height: 16),
+              _buildActivityOverview(streak, lastProgramTitle),
+              
+              const SizedBox(height: 32),
+              
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Certificates Earned', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: appText)),
+                  Text('View All', style: TextStyle(fontSize: 12, color: appPrimary, fontWeight: FontWeight.bold)),
+                ],
               ),
-              const SizedBox(height: 24),
-              _buildStatCard(
-                context: context,
-                title: "Videos Watched",
-                value: "$watchedVideos / $totalVideos",
-                icon: Icons.play_circle_fill,
-                color: appYellow,
-                subtitle: "Total videos completed out of all modules",
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 16.0),
-                  child: LinearProgressIndicator(
-                    value: watchProgress,
-                    backgroundColor: Colors.white12,
-                    valueColor: const AlwaysStoppedAnimation<Color>(appYellow),
-                    minHeight: 10,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                )
-              ),
-              const SizedBox(height: 24),
-              const Text("Recent Quizzes", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              ..._buildQuizList(data['quizzes']?['attempts'] ?? []),
-              const SizedBox(height: 120), // padding for navbar
+              const SizedBox(height: 16),
+              _buildCertificates(),
+              
+              const SizedBox(height: 32),
+              
+              const Text('Learning Time This Month', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: appText)),
+              const SizedBox(height: 16),
+              _buildLearningTimeCard(hoursLearned),
             ],
           );
         },
@@ -94,81 +84,213 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildStatCard({
-    required BuildContext context,
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-    String? subtitle,
-    Widget? child,
-  }) {
+  Widget _buildLearningProgressCard(int overallProgress, int totalVideos, int completedVideos, int remainingVideos) {
     return Container(
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
+        color: appAccent,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: appPrimary.withOpacity(0.1)),
       ),
-      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Text('Your Learning Progress', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: appPrimary)),
+          const SizedBox(height: 24),
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.2),
-                  shape: BoxShape.circle,
+              SizedBox(
+                width: 140,
+                height: 140,
+                child: Stack(
+                  children: [
+                    PieChart(
+                      PieChartData(
+                        sectionsSpace: 0,
+                        centerSpaceRadius: 55,
+                        startDegreeOffset: 270,
+                        sections: [
+                          PieChartSectionData(
+                            color: const Color(0xFF0A1C40), // Dark Navy
+                            value: overallProgress.toDouble(),
+                            title: '',
+                            radius: 12,
+                          ),
+                          PieChartSectionData(
+                            color: appSurface,
+                            value: (100 - overallProgress).toDouble(),
+                            title: '',
+                            radius: 12,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('$overallProgress%', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: appText)),
+                          Text('Overall Progress', style: TextStyle(fontSize: 10, color: appText.withOpacity(0.6))),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                child: Icon(icon, color: color, size: 28),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 32),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-                    const SizedBox(height: 4),
-                    Text(value, style: TextStyle(color: color, fontSize: 24, fontWeight: FontWeight.bold)),
+                    Text('Total Videos', style: TextStyle(fontSize: 10, color: appText.withOpacity(0.6))),
+                    Text('$totalVideos', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: appText)),
+                    const SizedBox(height: 12),
+                    Text('Completed', style: TextStyle(fontSize: 10, color: appText.withOpacity(0.6))),
+                    Text('$completedVideos', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: appText)),
+                    const SizedBox(height: 12),
+                    Text('Remaining', style: TextStyle(fontSize: 10, color: appText.withOpacity(0.6))),
+                    Text('$remainingVideos', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: appText)),
                   ],
                 ),
-              ),
+              )
             ],
           ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 12),
-            Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 13)),
-          ],
-          if (child != null) child,
         ],
       ),
     );
   }
 
-  List<Widget> _buildQuizList(List<dynamic> attempts) {
-    if (attempts.isEmpty) {
-      return [
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
-          child: Text("No quizzes taken yet.", style: TextStyle(color: Colors.white54)),
-        )
-      ];
-    }
-    
-    return attempts.map((qa) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.03),
-          borderRadius: BorderRadius.circular(12),
+
+  Widget _buildActivityOverview(int streak, String lastProgramTitle) {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildActivityCard('Last Active Course', lastProgramTitle, 'Recently', Colors.blue),
         ),
-        child: ListTile(
-          leading: const Icon(Icons.assignment_turned_in, color: appYellow),
-          title: Text(qa['quizTitle'] ?? 'Quiz', style: const TextStyle(color: Colors.white)),
-          trailing: Text("Score: ${qa['score']}", style: const TextStyle(color: appYellow, fontWeight: FontWeight.bold, fontSize: 16)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildActivityCard('Last Login', 'Today', '10:30 AM', Colors.teal),
         ),
-      );
-    }).toList();
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildActivityCard('Current Streak', '$streak Days', 'Keep it up! 🔥', Colors.orange),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityCard(String title, String mainValue, String subValue, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: appSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(fontSize: 9, color: color, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(mainValue, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: appText)),
+          const SizedBox(height: 4),
+          Text(subValue, style: TextStyle(fontSize: 9, color: appText.withOpacity(0.5))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCertificates() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: appSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: const Center(
+        child: Text('No certificates earned yet', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+      ),
+    );
+  }
+
+  Widget _buildCertificateCard(String courseName, String date) {
+    return Container(
+      width: 200,
+      margin: const EdgeInsets.only(right: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: appSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.workspace_premium, color: Colors.orange[300], size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(courseName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                const SizedBox(height: 8),
+                Text('Issued on', style: TextStyle(fontSize: 9, color: appText.withOpacity(0.5))),
+                Text(date, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: appText)),
+              ],
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLearningTimeCard(String hoursLearned) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: appAccent,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: appPrimary.withOpacity(0.1)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(hoursLearned, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: appText)),
+              Text('Hours', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: appText)),
+            ],
+          ),
+          Row(
+            children: [
+              _buildBar(40),
+              _buildBar(60),
+              _buildBar(30),
+              _buildBar(50),
+              _buildBar(80),
+              _buildBar(40),
+              const SizedBox(width: 16),
+              const Icon(Icons.chevron_right, color: appText),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBar(double height) {
+    return Container(
+      width: 6,
+      height: height,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: appPrimary,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
   }
 }

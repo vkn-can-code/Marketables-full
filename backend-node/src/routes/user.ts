@@ -24,33 +24,58 @@ router.get('/analytics', async (req: AuthenticatedRequest, res: Response): Promi
       return;
     }
 
-    // 2. Videos Watched vs Total Available
-    const totalVideosAvailable = await prisma.video.count();
-    const totalVideosWatched = await prisma.userProgress.count({
+    // 2. Videos Watched vs Total Available for UNLOCKED programs only
+    const activeSubscriptions = await prisma.programSubscription.findMany({
+      where: { userId, status: 'ACTIVE' },
+      include: {
+        program: {
+          include: {
+            modules: {
+              include: {
+                videos: true,
+                children: { include: { videos: true } }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const now = new Date();
+    let totalVideosAvailable = 0;
+    const accessibleVideoIds = new Set<string>();
+
+    activeSubscriptions.forEach(sub => {
+      if (now >= sub.startDate && now <= sub.endDate) {
+        sub.program.modules.forEach(mod => {
+          mod.videos.forEach(v => { totalVideosAvailable++; accessibleVideoIds.add(v.id); });
+          mod.children?.forEach(child => {
+            child.videos.forEach(v => { totalVideosAvailable++; accessibleVideoIds.add(v.id); });
+          });
+        });
+      }
+    });
+
+    const userProgress = await prisma.userProgress.findMany({
       where: { userId, isCompleted: true }
     });
 
-    // 3. Quizzes taken and scores
-    const quizAttempts = await prisma.quizAttempt.findMany({
-      where: { userId },
-      include: { quiz: true }
+    let totalVideosWatched = 0;
+    userProgress.forEach(p => {
+      if (accessibleVideoIds.has(p.videoId)) {
+        totalVideosWatched++;
+      }
     });
-    
-    const totalQuizzesAvailable = await prisma.quiz.count();
 
     res.json({
       totalScreenTimeSec: user.totalScreenTimeSec,
       videoProgress: {
         watched: totalVideosWatched,
-        total: totalVideosAvailable
-      },
-      quizzes: {
-        attempts: quizAttempts.map(qa => ({
-          quizTitle: qa.quiz.title,
-          score: qa.score,
-          date: qa.createdAt
-        })),
-        totalAvailable: totalQuizzesAvailable
+        total: totalVideosAvailable,
+        remaining: totalVideosAvailable - totalVideosWatched,
+        completionPercentage: totalVideosAvailable === 0 ? 0 : Math.round((totalVideosWatched / totalVideosAvailable) * 100),
+        streak: 0, // Placeholder
+        certificates: 0 // Placeholder
       }
     });
   } catch (error) {
@@ -100,7 +125,7 @@ router.get('/profile', async (req: AuthenticatedRequest, res: Response): Promise
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { fullName: true, email: true, phoneNumber: true, isPremium: true, premiumExpiry: true }
+      select: { fullName: true, email: true, phoneNumber: true }
     });
     if (!user) {
       res.status(404).json({ error: 'User not found' });
@@ -146,13 +171,52 @@ router.get('/bookmarks', async (req: AuthenticatedRequest, res: Response): Promi
 // Returns user's subscriptions
 router.get('/payments', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const subscriptions = await prisma.subscription.findMany({
+    const userSubs = await prisma.programSubscription.findMany({
       where: { userId: req.user!.id },
       orderBy: { createdAt: 'desc' }
     });
-    res.json(subscriptions);
+    res.json(userSubs);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch payments' });
+  }
+});
+// GET /api/user/notifications
+// Returns user's notifications
+router.get('/notifications', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const notifications = await prisma.notification.findMany({
+      where: { userId: req.user!.id },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(notifications);
+  } catch (error) {
+    console.error('Notifications error:', error);
+    res.status(500).json({ error: 'Failed to fetch notifications' });
+  }
+});
+
+// PUT /api/user/notifications/:id/read
+// Marks a specific notification as read
+router.put('/notifications/:id/read', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    
+    if (id === 'all') {
+      await prisma.notification.updateMany({
+        where: { userId: req.user!.id, isRead: false },
+        data: { isRead: true }
+      });
+    } else {
+      await prisma.notification.update({
+        where: { id: id as string },
+        data: { isRead: true }
+      });
+    }
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Mark read error:', error);
+    res.status(500).json({ error: 'Failed to mark notification as read' });
   }
 });
 

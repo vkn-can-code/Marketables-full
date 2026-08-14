@@ -33,10 +33,10 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     final payments = appState.paymentHistory ?? [];
 
     return Scaffold(
-      backgroundColor: appDarkBlue,
-      appBar: AppBar(title: Text('Payment History'), backgroundColor: appDarkBlue, elevation: 0),
+      backgroundColor: appBackground,
+      appBar: AppBar(title: Text('Payment History'), backgroundColor: appBackground, elevation: 0),
       body: appState.isLoadingPayments
-          ? Center(child: CircularProgressIndicator(color: appYellow))
+          ? Center(child: CircularProgressIndicator(color: appPrimary))
           : payments.isEmpty
               ? Center(child: Text('No payment history', style: TextStyle(color: Colors.white54)))
               : ListView.builder(
@@ -48,7 +48,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
             color: Colors.white.withOpacity(0.05),
             margin: EdgeInsets.only(bottom: 16),
             child: ListTile(
-              leading: Icon(Icons.receipt, color: appYellow),
+              leading: Icon(Icons.receipt, color: appPrimary),
               title: Text('Premium Plan', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               subtitle: Text(_formatDate(p['createdAt']), style: TextStyle(color: Colors.white54)),
               trailing: Column(

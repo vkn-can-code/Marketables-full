@@ -10,8 +10,8 @@ class SubscriptionBillingScreen extends StatelessWidget {
     final isPremium = Provider.of<AppState>(context).isPremium;
 
     return Scaffold(
-      backgroundColor: appDarkBlue,
-      appBar: AppBar(title: Text('Subscription & Billing'), backgroundColor: appDarkBlue, elevation: 0),
+      backgroundColor: appBackground,
+      appBar: AppBar(title: Text('Subscription & Billing'), backgroundColor: appBackground, elevation: 0),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
         child: Column(
@@ -21,7 +21,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
               padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: isPremium ? [appYellow, appYellow.withOpacity(0.8)] : [Colors.white12, Colors.white10],
+                  colors: isPremium ? [appPrimary, appPrimary.withOpacity(0.8)] : [Colors.white12, Colors.white10],
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -30,13 +30,13 @@ class SubscriptionBillingScreen extends StatelessWidget {
                 children: [
                   Text(
                     'Current Plan',
-                    style: TextStyle(color: isPremium ? appDarkBlue : Colors.white70, fontSize: 16),
+                    style: TextStyle(color: isPremium ? appBackground : Colors.white70, fontSize: 16),
                   ),
                   SizedBox(height: 8),
                   Text(
                     isPremium ? 'Premium Member' : 'Free Account',
                     style: TextStyle(
-                      color: isPremium ? appDarkBlue : Colors.white,
+                      color: isPremium ? appBackground : Colors.white,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                     ),
@@ -44,7 +44,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
                   SizedBox(height: 16),
                   Text(
                     isPremium ? 'You have full access to all courses and features.' : 'You have consumed your free videos. Upgrade for unlimited access.',
-                    style: TextStyle(color: isPremium ? appDarkBlue.withOpacity(0.8) : Colors.white54),
+                    style: TextStyle(color: isPremium ? appBackground.withOpacity(0.8) : Colors.white54),
                   ),
                 ],
               ),
@@ -53,8 +53,8 @@ class SubscriptionBillingScreen extends StatelessWidget {
             if (!isPremium)
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: appYellow,
-                  foregroundColor: appDarkBlue,
+                  backgroundColor: appPrimary,
+                  foregroundColor: appBackground,
                   padding: EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),

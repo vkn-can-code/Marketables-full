@@ -34,14 +34,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     final bookmarks = appState.bookmarks ?? [];
 
     return Scaffold(
-      backgroundColor: appDarkBlue,
+      backgroundColor: appBackground,
       appBar: AppBar(
         title: Text('Bookmarks'),
-        backgroundColor: appDarkBlue,
+        backgroundColor: appBackground,
         elevation: 0,
       ),
       body: appState.isLoadingBookmarks
-          ? Center(child: CircularProgressIndicator(color: appYellow))
+          ? Center(child: CircularProgressIndicator(color: appPrimary))
           : bookmarks.isEmpty
               ? Center(child: Text('No bookmarks found', style: TextStyle(color: Colors.white54)))
               : ListView.builder(
@@ -55,13 +55,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             child: ListTile(
               leading: Container(
                 padding: EdgeInsets.all(8),
-                decoration: BoxDecoration(color: appYellow.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
-                child: Icon(Icons.bookmark, color: appYellow),
+                decoration: BoxDecoration(color: appPrimary.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
+                child: Icon(Icons.bookmark, color: appPrimary),
               ),
               title: Text(b['title'] ?? 'Bookmark', style: TextStyle(color: Colors.white)),
               subtitle: Text('Timestamp: ${_formatTime(b['timestampSec'] ?? 0)}', style: TextStyle(color: Colors.white54)),
               trailing: IconButton(
-                icon: Icon(Icons.play_circle_fill, color: appYellow),
+                icon: Icon(Icons.play_circle_fill, color: appPrimary),
                 onPressed: () {
                   Navigator.pop(context, b['timestampSec']); // Return timestamp to video player
                 },

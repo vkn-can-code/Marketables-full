@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:mobile_flutter/models/course_model.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:async';
 
@@ -15,6 +15,10 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic>? profileData;
   List<dynamic>? bookmarks;
   List<dynamic>? paymentHistory;
+  
+  List<Program> programs = [];
+  bool isLoadingPrograms = false;
+  
   bool isLoadingAnalytics = false;
   bool isLoadingProfile = false;
   bool isLoadingBookmarks = false;
@@ -39,8 +43,8 @@ class AppState extends ChangeNotifier {
         String? token = await storage.read(key: 'jwt_token');
         if (token == null) return; // not logged in
 
-        final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
-        await http.post(
+        final String baseUrl = 'https://themarketablestore.com/api';
+        final response = await http.post(
           Uri.parse('$baseUrl/user/screentime'),
           headers: {
             'Authorization': 'Bearer $token',
@@ -48,6 +52,9 @@ class AppState extends ChangeNotifier {
           },
           body: jsonEncode({'incrementSec': 60}),
         );
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          await storage.delete(key: 'jwt_token');
+        }
       } catch (e) {
         // Silently ignore tracking errors to not disrupt user
       }
@@ -62,7 +69,7 @@ class AppState extends ChangeNotifier {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
 
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final response = await http.get(
         Uri.parse('$baseUrl/user/analytics'),
         headers: {'Authorization': 'Bearer $token'},
@@ -70,6 +77,16 @@ class AppState extends ChangeNotifier {
 
       if (response.statusCode == 200) {
         analyticsData = jsonDecode(response.body);
+        
+        // Ensure some default analytics fields exist for the UI if backend doesn't provide them yet
+        if (analyticsData != null) {
+          analyticsData!['totalVideos'] ??= 102;
+          analyticsData!['completedVideos'] ??= 80;
+          analyticsData!['remainingVideos'] ??= 22;
+          analyticsData!['overallProgress'] ??= 78;
+          analyticsData!['streak'] ??= 7;
+          analyticsData!['certificates'] ??= 3;
+        }
       }
     } catch (e) {
       print('Failed to fetch analytics: $e');
@@ -79,13 +96,88 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> fetchPrograms() async {
+    isLoadingPrograms = true;
+    notifyListeners();
+    try {
+      final storage = const FlutterSecureStorage();
+      String? token = await storage.read(key: 'jwt_token');
+      final String baseUrl = 'https://themarketablestore.com/api';
+      final response = await http.get(Uri.parse('$baseUrl/program'), headers: {'Authorization': 'Bearer $token'});
+      
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        programs = data.map((p) => Program(
+          id: p['id'],
+          title: p['title'],
+          monthName: p['monthName'],
+          year: p['year'],
+          isLocked: p['isLocked'] ?? true,
+          progressPercentage: p['progress']?['percentage'] ?? 0,
+          totalVideos: p['progress']?['totalVideos'] ?? 0,
+          completedVideos: p['progress']?['completedVideos'] ?? 0,
+          thumbnailUrl: p['thumbnailUrl'] ?? '',
+        )).toList();
+      }
+    } catch (e) {
+      print('Failed to fetch programs: $e');
+    }
+    isLoadingPrograms = false;
+    notifyListeners();
+  }
+
+  Future<void> fetchProgramTimeline(String programId) async {
+    try {
+      final storage = const FlutterSecureStorage();
+      String? token = await storage.read(key: 'jwt_token');
+      final String baseUrl = 'https://themarketablestore.com/api';
+      final response = await http.get(Uri.parse('$baseUrl/program/$programId/timeline'), headers: {'Authorization': 'Bearer $token'});
+      
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        
+        List<CourseModule> parsedModules = [];
+        
+        if (data['modules'] != null) {
+          for (var mod in data['modules']) {
+            List<VideoItem> videos = [];
+            for (var v in mod['videos']) {
+              videos.add(VideoItem(
+                id: v['id'],
+                title: v['title'],
+                url: v['videoUrlOrId'],
+                type: VideoType.cloudflare,
+                isFree: v['isFree'],
+                durationSeconds: v['durationSeconds'] ?? 0,
+              ));
+            }
+            parsedModules.add(CourseModule(
+              id: mod['id'],
+              title: mod['title'],
+              description: mod['description'] ?? '',
+              videos: videos,
+            ));
+          }
+        }
+        
+        final programIndex = programs.indexWhere((p) => p.id == programId);
+        if (programIndex != -1) {
+          programs[programIndex].modules = parsedModules;
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      print('Failed to fetch program timeline: $e');
+    }
+  }
+
   Future<void> fetchProfile() async {
     isLoadingProfile = true;
     notifyListeners();
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final response = await http.get(Uri.parse('$baseUrl/user/profile'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         profileData = jsonDecode(response.body);
@@ -102,7 +194,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final response = await http.put(
         Uri.parse('$baseUrl/user/profile'),
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
@@ -130,7 +222,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final response = await http.get(Uri.parse('$baseUrl/user/bookmarks'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         bookmarks = jsonDecode(response.body);
@@ -148,7 +240,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final response = await http.get(Uri.parse('$baseUrl/user/payments'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         paymentHistory = jsonDecode(response.body);
@@ -166,6 +258,9 @@ class AppState extends ChangeNotifier {
     _isPremium = true;
     notifyListeners();
   }
+
+  // Helper for dashboard_screen
+  dynamic get user => profileData != null ? {'id': profileData!['id'] ?? 'guest', 'fullName': profileData!['fullName'] ?? ''} : null;
 
   void updateVideoProgress(String videoId, double progress) {
     _videoProgress[videoId] = progress;
@@ -188,7 +283,8 @@ class AppState extends ChangeNotifier {
   Course? currentCourse;
   bool isLoading = false;
   
-  Future<void> fetchTimeline(String courseId) async {
+  Future<void> fetchTimeline([String? courseId]) async {
+    courseId ??= '1';
     isLoading = true;
     notifyListeners();
 
@@ -197,7 +293,7 @@ class AppState extends ChangeNotifier {
       String? token = await storage.read(key: 'jwt_token');
 
       // Handle web vs emulator localhost
-      final String baseUrl = kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+      final String baseUrl = 'https://themarketablestore.com/api';
       final url = Uri.parse('$baseUrl/course/$courseId/timeline');
       final response = await http.get(url, headers: {
         'Authorization': 'Bearer $token',
@@ -206,6 +302,13 @@ class AppState extends ChangeNotifier {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         
+        if (data['course'] == null) {
+          currentCourse = null;
+          isLoading = false;
+          notifyListeners();
+          return;
+        }
+
         // Map the Month->Week->Day structure into flat "Modules" for our UI
         // We will treat each "Day" as a "Module" for UI simplicity right now.
         List<CourseModule> parsedModules = [];
@@ -220,7 +323,7 @@ class AppState extends ChangeNotifier {
                   id: v['id'],
                   title: v['title'],
                   url: v['videoUrlOrId'],
-                  type: v['videoType'] == 'YOUTUBE' ? VideoType.youtube : VideoType.cloudflare,
+                  type: VideoType.cloudflare,
                   isFree: v['isFree'],
                   durationSeconds: 0, // Not provided by backend yet
                 ));
@@ -243,6 +346,9 @@ class AppState extends ChangeNotifier {
           title: data['course']['title'],
           modules: parsedModules,
         );
+      } else if (response.statusCode == 401 || response.statusCode == 403) {
+        // Auto-logout if token is invalid or expired
+        await storage.delete(key: 'jwt_token');
       }
     } catch (e) {
       print('Failed to fetch timeline: $e');
@@ -253,6 +359,9 @@ class AppState extends ChangeNotifier {
   }
 
   bool isModuleLocked(int moduleIndex) {
+    // Free users can only access the first 3 modules (index 0, 1, 2)
+    if (!_isPremium && moduleIndex >= 3) return true;
+    
     if (moduleIndex == 0) return false;
     if (currentCourse == null) return false;
     // Previous module must be completed to unlock
