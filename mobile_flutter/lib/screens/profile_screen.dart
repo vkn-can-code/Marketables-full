@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:mobile_flutter/providers/app_state.dart';
 import 'package:mobile_flutter/main.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ProfileDashboardScreen extends StatefulWidget {
   @override
@@ -116,7 +117,7 @@ class _ProfileDashboardScreenState extends State<ProfileDashboardScreen> {
             ),
             onPressed: () async {
               // Logout logic
-              final storage = const FlutterSecureStorage();
+              final storage = FlutterSecureStorage();
               await storage.delete(key: 'jwt_token');
               context.go('/');
             },
