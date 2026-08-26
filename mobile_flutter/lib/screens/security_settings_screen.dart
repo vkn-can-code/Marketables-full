@@ -18,21 +18,21 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         padding: EdgeInsets.all(24),
         children: [
           SwitchListTile(
-            title: Text('Two-Factor Authentication', style: TextStyle(color: Colors.white)),
-            subtitle: Text('Secure your account with SMS codes', style: TextStyle(color: Colors.white54)),
+            title: Text('Two-Factor Authentication', style: TextStyle(color: appText)),
+            subtitle: Text('Secure your account with SMS codes', style: TextStyle(color: appText.withOpacity(0.6))),
             value: _twoFactor,
             activeColor: appPrimary,
             onChanged: (val) {
               setState(() => _twoFactor = val);
             },
           ),
-          Divider(color: Colors.white24),
+          Divider(color: Colors.grey[300]),
           ListTile(
-            title: Text('Change Password', style: TextStyle(color: Colors.white)),
-            trailing: Icon(Icons.chevron_right, color: Colors.white38),
+            title: Text('Change Password', style: TextStyle(color: appText)),
+            trailing: Icon(Icons.chevron_right, color: appText.withOpacity(0.4)),
             onTap: () {},
           ),
-          Divider(color: Colors.white24),
+          Divider(color: Colors.grey[300]),
           SizedBox(height: 24),
           Text('Active Devices', style: TextStyle(color: appPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
           SizedBox(height: 16),
@@ -45,9 +45,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Widget _buildDeviceItem(String name, String status, bool isCurrent) {
     return ListTile(
-      leading: Icon(Icons.phone_iphone, color: isCurrent ? appPrimary : Colors.white54),
-      title: Text(name, style: TextStyle(color: Colors.white)),
-      subtitle: Text(status, style: TextStyle(color: isCurrent ? appPrimary : Colors.white54)),
+      leading: Icon(Icons.phone_iphone, color: isCurrent ? appPrimary : appText.withOpacity(0.5)),
+      title: Text(name, style: TextStyle(color: appText)),
+      subtitle: Text(status, style: TextStyle(color: isCurrent ? appPrimary : appText.withOpacity(0.5))),
       trailing: isCurrent ? null : TextButton(
         child: Text('Revoke', style: TextStyle(color: Colors.redAccent)),
         onPressed: () {},

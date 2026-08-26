@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile_flutter/models/course_model.dart';
 import 'package:mobile_flutter/providers/app_state.dart';
 import 'package:mobile_flutter/main.dart'; // For colors
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:chewie/chewie.dart';
 
 class VideoPlayerScreen extends StatefulWidget {
   final VideoItem video;
@@ -23,11 +26,14 @@ class VideoPlayerScreen extends StatefulWidget {
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   VideoPlayerController? _cloudflareController;
+  ChewieController? _chewieController;
 
   @override
   void initState() {
     super.initState();
-    _initializePlayer();
+    if (widget.video.isAccessible) {
+      _initializePlayer();
+    }
   }
 
   void _initializePlayer() {
@@ -39,8 +45,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     
     _cloudflareController = VideoPlayerController.networkUrl(Uri.parse(finalUrl))
       ..initialize().then((_) {
+        _chewieController = ChewieController(
+          videoPlayerController: _cloudflareController!,
+          autoPlay: true,
+          looping: false,
+          aspectRatio: _cloudflareController!.value.aspectRatio,
+          materialProgressColors: ChewieProgressColors(
+            playedColor: appPrimary,
+            handleColor: appPrimary,
+            backgroundColor: Colors.grey,
+            bufferedColor: Colors.white,
+          ),
+        );
         setState(() {});
-        _cloudflareController!.play();
       });
     _cloudflareController!.addListener(_onCloudflareListener);
   }
@@ -53,8 +70,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _launchUpgradeWebPortal() async {
-    final String userId = 'guest'; // Placeholder for actual user id
-    final Uri url = Uri.parse('http://10.0.2.2:5173/checkout/$userId');
+    final storage = const FlutterSecureStorage();
+    final token = await storage.read(key: 'jwt_token') ?? '';
+    final String programId = widget.module?.id ?? 'default'; // In a real app we'd pass programId down, using module ID or fixed for demo
+    // Use the backend URL you configure. If local use 10.0.2.2. If remote, use the actual URL.
+    final String baseUrl = kIsWeb ? 'http://127.0.0.1:3000' : 'http://10.0.2.2:3000'; // Assuming backend runs on 3000
+    // Actually, in the rest of the app, backend baseUrl is usually the same. Let's use the actual store for now, or demo.
+    final Uri url = Uri.parse('https://themarketablestore.com/api/demo/checkout/$programId?token=$token');
+    
     if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
       throw Exception('Could not launch $url');
     }
@@ -63,6 +86,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void dispose() {
     _cloudflareController?.dispose();
+    _chewieController?.dispose();
     super.dispose();
   }
 
@@ -105,17 +129,41 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     ),
                     child: SafeArea(
                       bottom: false,
-                      child: _cloudflareController?.value.isInitialized == true
-                              ? AspectRatio(
-                                  aspectRatio: _cloudflareController!.value.aspectRatio,
-                                  child: VideoPlayer(_cloudflareController!),
-                                )
-                              : const SizedBox(
-                                  height: 250, 
-                                  child: Center(
-                                    child: CircularProgressIndicator(color: appPrimary),
+                      child: !widget.video.isAccessible 
+                              ? SizedBox(
+                                  height: 250,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(Icons.lock_outline, size: 48, color: Colors.white70),
+                                      const SizedBox(height: 16),
+                                      const Text('Premium Content', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 8),
+                                      const Text('Upgrade to watch this video', style: TextStyle(color: Colors.white70, fontSize: 14)),
+                                      const SizedBox(height: 16),
+                                      ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: appPrimary,
+                                          foregroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                        onPressed: _launchUpgradeWebPortal,
+                                        child: const Text('Upgrade Now'),
+                                      )
+                                    ],
                                   ),
-                                ),
+                                )
+                              : (_cloudflareController?.value.isInitialized == true && _chewieController != null)
+                                  ? AspectRatio(
+                                      aspectRatio: _cloudflareController!.value.aspectRatio,
+                                      child: Chewie(controller: _chewieController!),
+                                    )
+                                  : const SizedBox(
+                                      height: 250, 
+                                      child: Center(
+                                        child: CircularProgressIndicator(color: appPrimary),
+                                      ),
+                                    ),
                     ),
                   ),
                   

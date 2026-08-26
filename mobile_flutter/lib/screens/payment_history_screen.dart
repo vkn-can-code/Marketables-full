@@ -38,25 +38,25 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       body: appState.isLoadingPayments
           ? Center(child: CircularProgressIndicator(color: appPrimary))
           : payments.isEmpty
-              ? Center(child: Text('No payment history', style: TextStyle(color: Colors.white54)))
+              ? Center(child: Text('No payment history', style: TextStyle(color: appText.withOpacity(0.5))))
               : ListView.builder(
                   padding: EdgeInsets.all(24),
                   itemCount: payments.length,
                   itemBuilder: (context, index) {
                     final p = payments[index];
           return Card(
-            color: Colors.white.withOpacity(0.05),
+            color: appSurface,
             margin: EdgeInsets.only(bottom: 16),
             child: ListTile(
               leading: Icon(Icons.receipt, color: appPrimary),
-              title: Text('Premium Plan', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              subtitle: Text(_formatDate(p['createdAt']), style: TextStyle(color: Colors.white54)),
+              title: Text('Premium Plan', style: TextStyle(color: appText, fontWeight: FontWeight.bold)),
+              subtitle: Text(_formatDate(p['createdAt']), style: TextStyle(color: appText.withOpacity(0.5))),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('\$49.99', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                  Text(p['status'], style: TextStyle(color: p['status'] == 'active' ? Colors.greenAccent : Colors.orangeAccent, fontSize: 12)),
+                  Text('\$49.99', style: TextStyle(color: appText, fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(p['status'], style: TextStyle(color: p['status'] == 'active' ? Colors.green : Colors.orange, fontSize: 12)),
                 ],
               ),
             ),

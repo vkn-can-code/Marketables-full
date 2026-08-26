@@ -40,25 +40,37 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
     });
 
-    // Send OTP natively
-    bool otpSent = await _auth.sendOtp(phone);
-
     if (mounted) {
       setState(() {
         _isLoading = false;
       });
 
-      if (otpSent) {
-        // Navigate to native Verify OTP Screen
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => VerifyOtpScreen(phoneNumber: phone),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to send OTP. Please try again.')),
-        );
+      final token = await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => Msg91WebViewScreen(phoneNumber: phone),
+        ),
+      );
+
+      if (token != null && token is String) {
+        setState(() {
+          _isLoading = true;
+        });
+
+        bool success = await _auth.msg91Login(token);
+
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+
+          if (success) {
+            context.go('/dashboard');
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Login failed. Please try again.')),
+            );
+          }
+        }
       }
     }
   }
@@ -144,7 +156,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     // Phone Input Field
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: appSurface,
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
@@ -173,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: appPrimary,
-                        foregroundColor: Colors.white,
+                        foregroundColor: appSurface,
                         padding: EdgeInsets.symmetric(vertical: 18),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -187,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: 24,
                               height: 24,
                               child: CircularProgressIndicator(
-                                color: Colors.white,
+                                color: appSurface,
                                 strokeWidth: 3,
                               ),
                             )

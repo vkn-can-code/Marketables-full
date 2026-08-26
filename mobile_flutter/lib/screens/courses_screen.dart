@@ -193,34 +193,7 @@ class _CoursesScreenState extends State<CoursesScreen> with SingleTickerProvider
             ),
           ),
           children: [
-            if (program.isLocked)
-              Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  children: [
-                    const Icon(Icons.lock_outline, size: 40, color: Colors.grey),
-                    const SizedBox(height: 12),
-                    const Text('This program is locked.', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    const Text('Purchase access to unlock all modules.', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: appPrimary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      onPressed: () async {
-                        final storage = const FlutterSecureStorage();
-                        final token = await storage.read(key: 'jwt_token') ?? '';
-                        final url = kIsWeb ? 'http://127.0.0.1:5173/checkout/${program.id}?token=$token' : 'https://themarketablestore.com/checkout/${program.id}?token=$token';
-                        launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-                      },
-                      child: const Text('Unlock Access', style: TextStyle(color: appSurface)),
-                    )
-                  ],
-                ),
-              )
-            else if (program.modules == null)
+            if (program.modules == null)
               const Padding(
                 padding: EdgeInsets.all(32.0),
                 child: Center(child: CircularProgressIndicator()),

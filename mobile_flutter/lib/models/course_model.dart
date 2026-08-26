@@ -8,6 +8,7 @@ class VideoItem {
   final String url; // Cloudflare URL or YouTube ID/URL
   final VideoType type;
   final bool isFree;
+  final bool isAccessible;
   final int durationSeconds;
 
   VideoItem({
@@ -16,6 +17,7 @@ class VideoItem {
     required this.url,
     this.type = VideoType.cloudflare,
     required this.isFree,
+    this.isAccessible = false,
     required this.durationSeconds,
   });
 }

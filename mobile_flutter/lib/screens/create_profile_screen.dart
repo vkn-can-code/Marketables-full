@@ -94,7 +94,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
               // Name Input
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: appSurface,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))],
                 ),
@@ -114,7 +114,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
               // Email Input
               Container(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: appSurface,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))],
                 ),
@@ -135,7 +135,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: appPrimary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: appSurface,
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 8,
@@ -143,7 +143,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 ),
                 onPressed: _isLoading ? null : _handleSave,
                 child: _isLoading
-                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: appSurface, strokeWidth: 3))
                     : const Text('Save Profile', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
               ).animate().slideY(begin: 0.4, delay: 400.ms, duration: 600.ms, curve: Curves.easeOutCubic).fade(),
             ],

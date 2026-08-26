@@ -96,14 +96,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget _buildTextField(String label, String placeholder, TextEditingController controller) {
     return TextField(
       controller: controller,
-      style: TextStyle(color: Colors.white),
+      style: TextStyle(color: appText),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(color: Colors.white54),
+        labelStyle: TextStyle(color: appText.withOpacity(0.5)),
         hintText: placeholder,
-        hintStyle: TextStyle(color: Colors.white38),
+        hintStyle: TextStyle(color: appText.withOpacity(0.3)),
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
+        fillColor: appSurface,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
       ),
     );

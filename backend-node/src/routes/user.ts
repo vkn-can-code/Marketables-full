@@ -67,8 +67,21 @@ router.get('/analytics', async (req: AuthenticatedRequest, res: Response): Promi
       }
     });
 
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    
+    const monthlyScreenTimes = await prisma.dailyScreenTime.findMany({
+      where: {
+        userId,
+        date: { gte: startOfMonth }
+      },
+      select: { timeSec: true }
+    });
+    
+    const monthlyScreenTimeSec = monthlyScreenTimes.reduce((acc, curr) => acc + curr.timeSec, 0);
+
     res.json({
       totalScreenTimeSec: user.totalScreenTimeSec,
+      monthlyScreenTimeSec: monthlyScreenTimeSec,
       videoProgress: {
         watched: totalVideosWatched,
         total: totalVideosAvailable,
@@ -112,6 +125,27 @@ router.post('/screentime', async (req: AuthenticatedRequest, res: Response): Pro
       }
     });
 
+    // Also track daily screen time
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0); // Truncate to start of day UTC
+
+    await prisma.dailyScreenTime.upsert({
+      where: {
+        userId_date: {
+          userId,
+          date: today
+        }
+      },
+      update: {
+        timeSec: { increment: incrementSec }
+      },
+      create: {
+        userId,
+        date: today,
+        timeSec: incrementSec
+      }
+    });
+
     res.json({ success: true });
   } catch (error) {
     console.error('Screentime error:', error);
@@ -125,7 +159,7 @@ router.get('/profile', async (req: AuthenticatedRequest, res: Response): Promise
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { fullName: true, email: true, phoneNumber: true }
+      select: { fullName: true, email: true, phoneNumber: true, isPremium: true }
     });
     if (!user) {
       res.status(404).json({ error: 'User not found' });

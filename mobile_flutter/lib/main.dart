@@ -188,7 +188,9 @@ class _TraderAppState extends State<TraderApp> {
     if (uri.scheme == 'marketables' && uri.host == 'payment') {
       if (uri.path == '/success') {
          // Refresh app state to clear premium lock and fetch new isPremium status
-         Provider.of<AppState>(context, listen: false).fetchTimeline();
+         final appState = Provider.of<AppState>(context, listen: false);
+         appState.fetchProfile();
+         appState.fetchTimeline();
          // Route back to dashboard
          _router.go('/dashboard');
       }

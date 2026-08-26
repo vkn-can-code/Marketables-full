@@ -353,7 +353,7 @@ router.post('/users/student', adminOnly, async (req: Request, res: Response): Pr
 
     const user = await prisma.user.create({
       data: {
-        email,
+        email: email || null,
         phoneNumber,
         password: hashedPassword,
         fullName: name,

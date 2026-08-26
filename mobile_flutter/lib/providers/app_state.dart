@@ -113,9 +113,9 @@ class AppState extends ChangeNotifier {
           monthName: p['monthName'],
           year: p['year'],
           isLocked: p['isLocked'] ?? true,
-          progressPercentage: p['progress']?['percentage'] ?? 0,
-          totalVideos: p['progress']?['totalVideos'] ?? 0,
-          completedVideos: p['progress']?['completedVideos'] ?? 0,
+          progressPercentage: p['progressPercentage'] ?? 0,
+          totalVideos: p['totalVideos'] ?? 0,
+          completedVideos: p['completedVideos'] ?? 0,
           thumbnailUrl: p['thumbnailUrl'] ?? '',
         )).toList();
       }
@@ -148,6 +148,7 @@ class AppState extends ChangeNotifier {
                 url: v['videoUrlOrId'],
                 type: VideoType.cloudflare,
                 isFree: v['isFree'],
+                isAccessible: v['isAccessible'] ?? v['isFree'] ?? false,
                 durationSeconds: v['durationSeconds'] ?? 0,
               ));
             }
@@ -325,6 +326,7 @@ class AppState extends ChangeNotifier {
                   url: v['videoUrlOrId'],
                   type: VideoType.cloudflare,
                   isFree: v['isFree'],
+                  isAccessible: v['isAccessible'] ?? v['isFree'] ?? false,
                   durationSeconds: 0, // Not provided by backend yet
                 ));
               }

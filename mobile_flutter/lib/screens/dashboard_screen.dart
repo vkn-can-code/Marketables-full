@@ -11,6 +11,7 @@ import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:mobile_flutter/screens/courses_screen.dart';
 import 'package:mobile_flutter/screens/analytics_screen.dart';
 import 'package:mobile_flutter/screens/profile_screen.dart';
+import 'package:mobile_flutter/screens/my_learning_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   @override
@@ -62,7 +63,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 _buildHomeContent(),
                 CoursesScreen(),
-                AnalyticsScreen(),
+                MyLearningScreen(),
                 ProfileDashboardScreen(),
               ],
             ),
@@ -467,8 +468,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final streak = videoProgress['streak'] ?? 0;
     final certificates = videoProgress['certificates'] ?? 0;
     
-    final totalScreenTimeSec = analytics['totalScreenTimeSec'] ?? 0;
-    final hoursLearned = (totalScreenTimeSec / 3600.0).toStringAsFixed(1);
+    final monthlyScreenTimeSec = analytics['monthlyScreenTimeSec'] ?? 0;
+    final hoursLearned = (monthlyScreenTimeSec / 3600.0).toStringAsFixed(1);
     
     return GridView.count(
       crossAxisCount: 2,
@@ -479,7 +480,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       childAspectRatio: 2.2,
       children: [
         _buildStatCard('Videos Completed', completedVideos.toString(), Icons.check_circle_outline, Colors.blue),
-        _buildStatCard('Hours Learned', hoursLearned, Icons.pie_chart_outline, Colors.teal),
+        _buildStatCard('Hours (This Month)', hoursLearned, Icons.pie_chart_outline, Colors.teal),
         _buildStatCard('Current Streak', '$streak Days', Icons.local_fire_department, Colors.orange),
         _buildStatCard('Certificates Earned', certificates.toString(), Icons.shield_outlined, appPrimary),
       ],
@@ -597,7 +598,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           tabs: const [
             GButton(icon: Icons.home_filled, text: 'Home'),
             GButton(icon: Icons.school_outlined, text: 'Courses'),
-            GButton(icon: Icons.dashboard_customize_outlined, text: 'Dashboard'),
+            GButton(icon: Icons.bookmark_outline, text: 'My Learning'),
             GButton(icon: Icons.person_outline, text: 'Profile'),
           ],
           selectedIndex: _selectedIndex,

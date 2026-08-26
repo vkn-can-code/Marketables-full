@@ -98,13 +98,6 @@ class _ProfileDashboardScreenState extends State<ProfileDashboardScreen> {
           // Settings Menu
           _buildMenuSection('Account Settings', 100),
           _buildMenuItem(context, Icons.person_outline, 'Edit Profile', '/profile/edit', 150),
-          _buildMenuItem(context, Icons.security, 'Security Settings', '/profile/security', 200),
-          _buildMenuItem(context, Icons.notifications_none, 'Notification Settings', '/profile/notifications', 250),
-          
-          const SizedBox(height: 32),
-          _buildMenuSection('Billing & Subscriptions', 300),
-          _buildMenuItem(context, Icons.credit_card, 'Subscription & Billing', '/profile/billing', 350),
-          _buildMenuItem(context, Icons.history, 'Payment History', '/profile/payments', 400),
           
           const SizedBox(height: 48),
           ElevatedButton(

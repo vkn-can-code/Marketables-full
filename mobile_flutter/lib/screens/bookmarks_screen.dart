@@ -43,14 +43,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       body: appState.isLoadingBookmarks
           ? Center(child: CircularProgressIndicator(color: appPrimary))
           : bookmarks.isEmpty
-              ? Center(child: Text('No bookmarks found', style: TextStyle(color: Colors.white54)))
+              ? Center(child: Text('No bookmarks found', style: TextStyle(color: appText.withOpacity(0.5))))
               : ListView.builder(
                   padding: EdgeInsets.all(24),
                   itemCount: bookmarks.length,
                   itemBuilder: (context, index) {
                     final b = bookmarks[index];
           return Card(
-            color: Colors.white.withOpacity(0.05),
+            color: appSurface,
             margin: EdgeInsets.only(bottom: 16),
             child: ListTile(
               leading: Container(
@@ -58,8 +58,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 decoration: BoxDecoration(color: appPrimary.withOpacity(0.2), borderRadius: BorderRadius.circular(8)),
                 child: Icon(Icons.bookmark, color: appPrimary),
               ),
-              title: Text(b['title'] ?? 'Bookmark', style: TextStyle(color: Colors.white)),
-              subtitle: Text('Timestamp: ${_formatTime(b['timestampSec'] ?? 0)}', style: TextStyle(color: Colors.white54)),
+              title: Text(b['title'] ?? 'Bookmark', style: TextStyle(color: appText)),
+              subtitle: Text('Timestamp: ${_formatTime(b['timestampSec'] ?? 0)}', style: TextStyle(color: appText.withOpacity(0.5))),
               trailing: IconButton(
                 icon: Icon(Icons.play_circle_fill, color: appPrimary),
                 onPressed: () {

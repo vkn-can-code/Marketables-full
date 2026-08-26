@@ -21,7 +21,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
               padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: isPremium ? [appPrimary, appPrimary.withOpacity(0.8)] : [Colors.white12, Colors.white10],
+                  colors: isPremium ? [appPrimary, appPrimary.withOpacity(0.8)] : [appSurface, appSurface],
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -30,13 +30,13 @@ class SubscriptionBillingScreen extends StatelessWidget {
                 children: [
                   Text(
                     'Current Plan',
-                    style: TextStyle(color: isPremium ? appBackground : Colors.white70, fontSize: 16),
+                    style: TextStyle(color: isPremium ? appBackground : appText.withOpacity(0.7), fontSize: 16),
                   ),
                   SizedBox(height: 8),
                   Text(
                     isPremium ? 'Premium Member' : 'Free Account',
                     style: TextStyle(
-                      color: isPremium ? appBackground : Colors.white,
+                      color: isPremium ? appBackground : appText,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
                     ),
@@ -44,7 +44,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
                   SizedBox(height: 16),
                   Text(
                     isPremium ? 'You have full access to all courses and features.' : 'You have consumed your free videos. Upgrade for unlimited access.',
-                    style: TextStyle(color: isPremium ? appBackground.withOpacity(0.8) : Colors.white54),
+                    style: TextStyle(color: isPremium ? appBackground.withOpacity(0.8) : appText.withOpacity(0.5)),
                   ),
                 ],
               ),
@@ -59,7 +59,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () async {
-                  final Uri url = Uri.parse('http://10.0.2.2:5173/checkout/user_123');
+                  final Uri url = Uri.parse('https://themarketablestore.com/checkout');
                   if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
                     throw Exception('Could not launch web portal');
                   }

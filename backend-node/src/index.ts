@@ -14,6 +14,7 @@ import adminRoutes from './routes/admin';
 import programRoutes from './routes/program';
 import userRoutes from './routes/user';
 import cloudflareRoutes from './routes/cloudflare';
+import demoRoutes from './routes/demo';
 
 // Initialize Cron Jobs
 import './cron/subscription';
@@ -67,6 +68,7 @@ app.use('/api/program', programRoutes);
 
 app.use('/api/user', userRoutes);
 app.use('/api/cloudflare', cloudflareRoutes);
+app.use('/api/demo', demoRoutes);
 
 // Public pricing endpoint (no auth required)
 app.get('/api/pricing', async (req, res) => {

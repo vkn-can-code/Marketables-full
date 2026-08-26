@@ -50,8 +50,12 @@ export default function UserManagement() {
   };
 
   const handleCreateUser = async () => {
-    if (!newUser.email && !newUser.phoneNumber) {
-      Toast.fire({ icon: 'error', title: "Email or Phone required" });
+    if (activeTab === 'STUDENT' && !newUser.phoneNumber) {
+      Toast.fire({ icon: 'error', title: "Phone number is required" });
+      return;
+    }
+    if (activeTab === 'ADMIN' && (!newUser.email || !newUser.password)) {
+      Toast.fire({ icon: 'error', title: "Email and password are required for admin" });
       return;
     }
     setIsCreating(true);
@@ -460,19 +464,21 @@ export default function UserManagement() {
         title={`Add New ${activeTab === 'STUDENT' ? 'Student' : 'Admin'}`}
       >
         <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">Email Address</label>
-            <input 
-              type="email"
-              value={newUser.email}
-              onChange={(e) => setNewUser({...newUser, email: e.target.value})}
-              className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
-              placeholder="user@example.com"
-            />
-          </div>
+          {activeTab === 'ADMIN' && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Email Address</label>
+              <input 
+                type="email"
+                value={newUser.email}
+                onChange={(e) => setNewUser({...newUser, email: e.target.value})}
+                className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
+                placeholder="admin@example.com"
+              />
+            </div>
+          )}
           {activeTab === 'STUDENT' && (
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Phone Number (Optional)</label>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Phone Number</label>
               <input 
                 type="text"
                 value={newUser.phoneNumber}
@@ -482,16 +488,18 @@ export default function UserManagement() {
               />
             </div>
           )}
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">Password</label>
-            <input 
-              type="password"
-              value={newUser.password}
-              onChange={(e) => setNewUser({...newUser, password: e.target.value})}
-              className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
-              placeholder="••••••••"
-            />
-          </div>
+          {activeTab === 'ADMIN' && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Password</label>
+              <input 
+                type="password"
+                value={newUser.password}
+                onChange={(e) => setNewUser({...newUser, password: e.target.value})}
+                className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
+                placeholder="••••••••"
+              />
+            </div>
+          )}
           <div className="pt-4 flex gap-3">
             <button
               onClick={() => setIsAddModalOpen(false)}

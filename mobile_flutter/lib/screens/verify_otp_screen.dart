@@ -85,7 +85,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> with CodeAutoFill {
       height: 64,
       textStyle: const TextStyle(fontSize: 24, color: appText, fontWeight: FontWeight.bold),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: appSurface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -149,7 +149,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> with CodeAutoFill {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: appPrimary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: appSurface,
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -166,7 +166,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> with CodeAutoFill {
                     ? const SizedBox(
                         width: 24,
                         height: 24,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+                        child: CircularProgressIndicator(color: appSurface, strokeWidth: 3),
                       )
                     : const Text(
                         'Verify & Continue',

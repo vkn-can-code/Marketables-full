@@ -44,7 +44,7 @@ class ChapterCompletionScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 20,
-                  color: Colors.white,
+                  color: appText,
                 ),
               ),
               SizedBox(height: 8),
@@ -53,7 +53,7 @@ class ChapterCompletionScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
-                  color: Colors.white70,
+                  color: appText.withOpacity(0.7),
                 ),
               ),
               Spacer(),
