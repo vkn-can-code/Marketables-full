@@ -79,7 +79,7 @@ export default function ContentManagement() {
     try {
       await adminApi.createModule({
         title: newModuleTitle,
-        courseId: activeCourseId,
+        programId: activeCourseId,
         orderIndex: 0,
         parentId: activeParentId
       });
