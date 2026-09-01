@@ -31,7 +31,9 @@ const limiter = rateLimit({
   max: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
   standardHeaders: true,
   legacyHeaders: false,
-  message: 'Too many requests from this IP, please try again after 15 minutes',
+  handler: (req, res) => {
+    res.status(429).json({ error: 'Too many requests from this IP, please try again after 15 minutes' });
+  },
 });
 
 // Apply rate limiter to all requests
