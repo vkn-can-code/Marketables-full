@@ -28,9 +28,19 @@ app.set('trust proxy', 1);
 // Cyber Security: Rate Limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
+  max: 2000, // Generous limit for modern interactive SPA app
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => {
+    const ip = req.ip || '';
+    return (
+      ip === '127.0.0.1' ||
+      ip === '::1' ||
+      ip === '::ffff:127.0.0.1' ||
+      req.hostname === 'localhost' ||
+      process.env.NODE_ENV !== 'production'
+    );
+  },
   handler: (req, res) => {
     res.status(429).json({ error: 'Too many requests from this IP, please try again after 15 minutes' });
   },
