@@ -25,18 +25,18 @@ export default function StudentModuleTree({ module, depth = 0, programId, subscr
           className="flex justify-between items-center cursor-pointer transition-colors" 
           onClick={() => setIsExpanded(!isExpanded)}
         >
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-[#EEF2FF] text-blue-600 rounded-xl flex items-center justify-center">
+          <div className="flex items-center gap-3 md:gap-4 flex-1 min-w-0">
+            <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center flex-shrink-0">
               <Folder className="w-5 h-5 fill-current" />
             </div>
-            <div>
-              <p className="text-[#111111] font-bold text-[15px]">{module.title}</p>
-              <div className="flex items-center gap-4 mt-1">
-                <p className="text-[12px] text-gray-500 font-medium">
+            <div className="flex-1 min-w-0 pr-2">
+              <p className="text-gray-900 font-bold text-sm md:text-[15px] truncate">{module.title}</p>
+              <div className="flex items-center gap-2 md:gap-4 mt-1">
+                <p className="text-[11px] md:text-xs text-gray-500 font-medium whitespace-nowrap">
                   {module.children?.length ? `${module.children.length} Sub-modules` : `${totalVideos} Videos`}
                 </p>
                 {/* Progress bar line */}
-                <div className="w-24 h-1 bg-gray-100 rounded-full overflow-hidden">
+                <div className="hidden sm:block w-20 h-1 bg-gray-100 rounded-full overflow-hidden flex-shrink-0">
                    <div className="h-full bg-blue-600 rounded-full" style={{ width: `${progressPercent}%` }}></div>
                 </div>
               </div>
@@ -63,20 +63,26 @@ export default function StudentModuleTree({ module, depth = 0, programId, subscr
                       {video.isAccessible ? (
                         <Link 
                           to={`/student/video/${video.id}`}
-                          className="flex items-start justify-between py-3 rounded-xl hover:bg-gray-50 transition-all group/video px-2 -mx-2"
+                          onClick={() => {
+                            if (programId) localStorage.setItem(`last_played_video_${programId}`, video.id);
+                            localStorage.setItem('last_played_video_global', video.id);
+                          }}
+                          className="flex items-start justify-between py-2.5 rounded-xl hover:bg-gray-50 transition-all group/video px-2 -mx-2"
                         >
-                          <div className="flex items-start gap-5 ml-1">
-                            <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover/video:bg-blue-600 group-hover/video:text-white transition-colors shrink-0 mt-0.5">
+                          <div className="flex items-start gap-3 md:gap-4 ml-1 flex-1 min-w-0">
+                            <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover/video:bg-blue-600 group-hover/video:text-white transition-colors flex-shrink-0 mt-0.5">
                               <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />
                             </div>
-                            <div>
-                              <p className="font-semibold text-[14px] text-[#111111] group-hover/video:text-blue-600 transition-colors leading-tight">
+                            <div className="flex-1 min-w-0 pr-2">
+                              <p className="font-semibold text-sm text-gray-900 group-hover/video:text-blue-600 transition-colors leading-tight line-clamp-2">
                                 {index + 1}. {video.title}
                               </p>
-                              <p className="text-[12px] text-gray-400 mt-1 font-medium">{video.duration || '00:00'}</p>
+                              {video.duration && (
+                                <p className="text-[11px] text-gray-400 mt-1 font-medium">{video.duration}</p>
+                              )}
                             </div>
                           </div>
-                          <div className="flex items-center mt-1 pr-2">
+                          <div className="flex items-center mt-1 pr-1 flex-shrink-0">
                             {isCompleted ? (
                               <CheckCircle2 className="w-5 h-5 text-green-500 fill-green-500/20" />
                             ) : (
@@ -127,11 +133,8 @@ export default function StudentModuleTree({ module, depth = 0, programId, subscr
             {depth === 0 && subscriptionStatus === 'NONE' && (
               <div className="mt-4 bg-gray-50 border border-gray-200 rounded-xl p-6 text-center">
                 <Lock className="w-8 h-8 text-gray-400 mx-auto mb-3" />
-                <h4 className="font-bold text-gray-900 mb-1">🔒 Locked</h4>
-                <p className="text-sm text-gray-500 mb-4">You need to purchase this program to access its contents.</p>
-                <Link to={`/checkout/${programId}`} className="inline-block bg-brand-primary text-white font-bold py-2 px-6 rounded-lg hover:bg-[#d0e52b] transition-colors">
-                  Unlock Program
-                </Link>
+                <h4 className="font-bold text-gray-900 mb-1">🔒 Access Restricted</h4>
+                <p className="text-sm text-gray-500">You don't have access to this program. Please contact your administrator to get access.</p>
               </div>
             )}
 

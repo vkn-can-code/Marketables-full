@@ -33,8 +33,8 @@ router.get('/', authenticateJWT, async (req: AuthenticatedRequest, res: Response
       include: {
         modules: {
           include: {
-            videos: true,
-            children: { include: { videos: true } }
+            videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] },
+            children: { include: { videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] } } }
           }
         }
       }
@@ -51,6 +51,7 @@ router.get('/', authenticateJWT, async (req: AuthenticatedRequest, res: Response
     const completedVideoIds = new Set(progress.map(p => p.videoId));
 
     const now = new Date();
+    const nowTime = now.getTime();
 
     const programsWithStatus = programs.map(program => {
       const sub = subscriptions.find(s => s.programId === program.id);
@@ -69,19 +70,32 @@ router.get('/', authenticateJWT, async (req: AuthenticatedRequest, res: Response
         }
       }
 
-      // Calculate total videos and completed videos
+      const durationDays = program.accessDays || 30;
+      const durationMs = durationDays * 24 * 60 * 60 * 1000;
+
+      const isVideoActive = (vid: any) => {
+        if (!vid.isPublished) return false;
+        const baseTime = vid.scheduledDate ? new Date(vid.scheduledDate).getTime() : new Date(program.createdAt).getTime();
+        return nowTime <= (baseTime + durationMs);
+      };
+
+      // Calculate total videos and completed videos (only active videos for students)
       let totalVideos = 0;
       let completedVideos = 0;
       
       program.modules.forEach(mod => {
         mod.videos.forEach(vid => {
-          totalVideos++;
-          if (completedVideoIds.has(vid.id)) completedVideos++;
+          if (isVideoActive(vid)) {
+            totalVideos++;
+            if (completedVideoIds.has(vid.id)) completedVideos++;
+          }
         });
         mod.children?.forEach(child => {
           child.videos.forEach(vid => {
-            totalVideos++;
-            if (completedVideoIds.has(vid.id)) completedVideos++;
+            if (isVideoActive(vid)) {
+              totalVideos++;
+              if (completedVideoIds.has(vid.id)) completedVideos++;
+            }
           });
         });
       });
@@ -113,7 +127,7 @@ router.get('/', authenticateJWT, async (req: AuthenticatedRequest, res: Response
   }
 });
 
-// Get Program Details and Modules (with locking)
+// Get Program Details and Modules (with locking and validity duration filter)
 router.get('/:id/timeline', authenticateJWT, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const programId = req.params.id;
@@ -124,12 +138,12 @@ router.get('/:id/timeline', authenticateJWT, async (req: AuthenticatedRequest, r
           where: { parentId: null, isPublished: true },
           orderBy: { orderIndex: 'asc' },
           include: {
-            videos: { where: { isPublished: true }, orderBy: { orderIndex: 'asc' } },
+            videos: { where: { isPublished: true }, orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] },
             children: {
               where: { isPublished: true },
               orderBy: { orderIndex: 'asc' },
               include: {
-                videos: { where: { isPublished: true }, orderBy: { orderIndex: 'asc' } }
+                videos: { where: { isPublished: true }, orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] }
               }
             }
           }
@@ -165,6 +179,7 @@ router.get('/:id/timeline', authenticateJWT, async (req: AuthenticatedRequest, r
     });
 
     const now = new Date();
+    const nowTime = now.getTime();
     let subscriptionStatus = 'NONE';
     let hasAccess = false;
     
@@ -186,20 +201,47 @@ router.get('/:id/timeline', authenticateJWT, async (req: AuthenticatedRequest, r
       return hasAccess;
     };
 
-    // Recursively flag videos with isAccessible
+    const durationDays = program.accessDays || 30;
+    const durationMs = durationDays * 24 * 60 * 60 * 1000;
+
+    // Filter out expired videos for students
+    const isVideoWithinValidity = (video: any) => {
+      if (user.role === 'ADMIN' || user.role === 'SUPERADMIN') return true;
+      if (!video.isPublished) return false;
+      const baseTime = video.scheduledDate ? new Date(video.scheduledDate).getTime() : new Date(program.createdAt).getTime();
+      return nowTime <= (baseTime + durationMs);
+    };
+
+    const userProgress = await prisma.userProgress.findMany({
+      where: { userId }
+    });
+    const progressMap = new Map();
+    userProgress.forEach((p: any) => progressMap.set(p.videoId, p));
+
+    // Recursively flag videos with isAccessible, filter expired videos, and attach progress
     const processModules = (modules: any[]): any[] => {
-      return modules.map(mod => {
-        const processedVideos = mod.videos.map((vid: any) => ({
-          ...vid,
-          isAccessible: checkAccess(vid)
-        }));
-        
-        return {
-          ...mod,
-          videos: processedVideos,
-          children: mod.children ? processModules(mod.children) : []
-        };
-      });
+      return modules
+        .map(mod => {
+          const validVideos = (mod.videos || []).filter(isVideoWithinValidity);
+          const processedVideos = validVideos.map((vid: any) => {
+            const prog = progressMap.get(vid.id);
+            return {
+              ...vid,
+              isAccessible: checkAccess(vid),
+              isCompleted: prog?.isCompleted || false,
+              watchPercent: prog?.watchPercent || 0
+            };
+          });
+          
+          const processedChildren = mod.children ? processModules(mod.children) : [];
+          
+          return {
+            ...mod,
+            videos: processedVideos,
+            children: processedChildren
+          };
+        })
+        .filter(mod => mod.videos.length > 0 || (mod.children && mod.children.length > 0));
     };
 
     const modulesWithAccess = processModules(program.modules);
@@ -211,6 +253,7 @@ router.get('/:id/timeline', authenticateJWT, async (req: AuthenticatedRequest, r
         monthName: program.monthName,
         year: program.year,
         description: program.description,
+        accessDays: durationDays,
         hasAccess: hasAccess,
         subscriptionStatus: subscriptionStatus
       },

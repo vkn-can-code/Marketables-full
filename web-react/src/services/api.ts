@@ -17,6 +17,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+      if (
+        error.response.data?.logoutRequired || 
+        error.response.data?.error === 'Session expired or logged in from another device' ||
+        error.response.data?.error === 'Invalid or expired token' ||
+        error.response.data?.error === 'Authorization header missing or malformed'
+      ) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/login?expired=true';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const adminApi = {
   getOverview: () => api.get('/admin/overview').then(res => res.data),
   
@@ -27,13 +46,15 @@ export const adminApi = {
   editModule: (id: string, title: string) => api.put(`/admin/modules/${id}`, { title }).then(res => res.data),
   toggleModulePublish: (id: string, isPublished: boolean) => api.put(`/admin/modules/${id}/publish`, { isPublished }).then(res => res.data),
   createVideo: (data: any) => api.post('/admin/videos', data).then(res => res.data),
-  getCloudflareUploadUrl: () => api.post('/admin/videos/upload-url').then(res => res.data),
+  getCloudflareUploadUrl: (title?: string) => api.post('/admin/videos/upload-url', { title }).then(res => res.data),
   editVideo: (id: string, title: string) => api.put(`/admin/videos/${id}`, { title }).then(res => res.data),
   toggleVideoPublish: (id: string, isPublished: boolean) => api.put(`/admin/videos/${id}/publish`, { isPublished }).then(res => res.data),
   reorderVideos: (moduleId: string, videos: any[]) => api.put(`/admin/modules/${moduleId}/reorder-videos`, { videos }).then(res => res.data),
   deleteProgram: (id: string) => api.delete(`/admin/programs/${id}`).then(res => res.data),
   deleteModule: (id: string) => api.delete(`/admin/modules/${id}`).then(res => res.data),
   deleteVideo: (id: string) => api.delete(`/admin/videos/${id}`).then(res => res.data),
+  getHiddenVideos: () => api.get('/admin/hidden-videos').then(res => res.data),
+  extendVideoValidity: (id: string, days?: number) => api.post(`/admin/videos/${id}/extend`, { days }).then(res => res.data),
   
   getUsers: () => api.get('/admin/users').then(res => res.data),
   createAdmin: (data: any) => api.post('/admin/users/admin', data).then(res => res.data),
@@ -42,6 +63,8 @@ export const adminApi = {
   updateUser: (id: string, data: any) => api.put(`/admin/users/${id}`, data).then(res => res.data),
   deleteUser: (id: string) => api.delete(`/admin/users/${id}`).then(res => res.data),
   revokeDevice: (userId: string) => api.post(`/admin/users/${userId}/revoke-device`).then(res => res.data),
+  resetFace: (userId: string) => api.post(`/admin/users/${userId}/reset-face`).then(res => res.data),
+  resetLoginLimits: (userId: string) => api.post(`/admin/users/${userId}/reset-logins`).then(res => res.data),
   reactivateSubscription: (userId: string, data: { subscriptionId: string, reactivationDays: number, notes?: string }) => api.post(`/admin/users/${userId}/reactivate-subscription`, data).then(res => res.data),
   
   getQuizzes: () => api.get('/admin/quizzes').then(res => res.data),
@@ -76,6 +99,7 @@ export const studentApi = {
   getNotifications: () => api.get(`/user/notifications`).then(res => res.data),
   markNotificationRead: (id: string) => api.put(`/user/notifications/${id}/read`).then(res => res.data),
   markAllNotificationsRead: () => api.put(`/user/notifications/all/read`).then(res => res.data),
+  markVideoCompleted: (videoId: string, isCompleted: boolean = true) => api.post(`/video/${videoId}/progress`, { isCompleted }).then(res => res.data),
 };
 
 export default api;

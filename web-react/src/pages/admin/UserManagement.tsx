@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Search, ShieldAlert, CheckCircle2, Edit2, Ban, ShieldCheck, UserPlus, Trash2, Mail, GraduationCap, Users } from 'lucide-react';
+import { Search, ShieldAlert, CheckCircle2, Edit2, Ban, ShieldCheck, UserPlus, Trash2, Mail, GraduationCap, Users, Scan, RefreshCw } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import Modal from '../../components/Modal';
 import { Toast, ThemedAlert } from '../../utils/alert';
@@ -29,6 +29,7 @@ export default function UserManagement() {
   const [isBlockedToggle, setIsBlockedToggle] = useState(false);
   const [premiumExpiryDate, setPremiumExpiryDate] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   
   // Reactivate Subscription Modal
   const [isReactivateModalOpen, setIsReactivateModalOpen] = useState(false);
@@ -36,9 +37,13 @@ export default function UserManagement() {
   const [reactivationDays, setReactivationDays] = useState(30);
   const [reactivationNotes, setReactivationNotes] = useState('');
   const [isReactivating, setIsReactivating] = useState(false);
+  
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramIds, setSelectedProgramIds] = useState<string[]>([]);
 
   useEffect(() => {
     fetchUsers();
+    adminApi.getContent().then(res => setPrograms(res)).catch(() => {});
   }, []);
 
   const fetchUsers = () => {
@@ -50,12 +55,8 @@ export default function UserManagement() {
   };
 
   const handleCreateUser = async () => {
-    if (activeTab === 'STUDENT' && !newUser.phoneNumber) {
-      Toast.fire({ icon: 'error', title: "Phone number is required" });
-      return;
-    }
-    if (activeTab === 'ADMIN' && (!newUser.email || !newUser.password)) {
-      Toast.fire({ icon: 'error', title: "Email and password are required for admin" });
+    if (!newUser.email || !newUser.password) {
+      Toast.fire({ icon: 'error', title: "Email and password are required" });
       return;
     }
     setIsCreating(true);
@@ -119,6 +120,7 @@ export default function UserManagement() {
     setIsPremiumToggle(user.isPremium);
     setIsBlockedToggle(user.isBlocked || false);
     setNewPassword(''); // Reset password input
+    setEditEmail(user.email || '');
     
     // Format date for datetime-local input
     if (user.premiumExpiry) {
@@ -129,6 +131,11 @@ export default function UserManagement() {
     } else {
       setPremiumExpiryDate('');
     }
+    if (user.programSubscriptions) {
+      setSelectedProgramIds(user.programSubscriptions.filter((s: any) => s.status === 'ACTIVE').map((s: any) => s.programId));
+    } else {
+      setSelectedProgramIds([]);
+    }
     
     setIsEditModalOpen(true);
   };
@@ -136,10 +143,12 @@ export default function UserManagement() {
   const handleSaveUser = async () => {
     try {
       await adminApi.updateUser(selectedUser.id, { 
+        email: editEmail,
         isPremium: isPremiumToggle, 
         isBlocked: isBlockedToggle,
         premiumExpiry: premiumExpiryDate || null,
-        password: newPassword
+        password: newPassword,
+        programIds: selectedProgramIds
       });
       setIsEditModalOpen(false);
       setSelectedUser(null);
@@ -239,7 +248,7 @@ export default function UserManagement() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
             <input 
               type="text" 
-              placeholder="Search by ID, email, or phone..." 
+              placeholder="Search by ID or email..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-12 pr-4 py-3.5 bg-white border border-brand-border rounded-xl text-brand-secondary text-base focus:outline-none focus:ring-2 focus:ring-[#E2F835]/50 transition-all"
@@ -351,6 +360,42 @@ export default function UserManagement() {
                           >
                             <ShieldAlert className="w-4 h-4" />
                           </button>
+                        )}
+                        {activeTab === 'STUDENT' && (
+                          <>
+                            <button
+                              onClick={async () => {
+                                if(window.confirm('Reset face verification?')) {
+                                  try {
+                                    await adminApi.resetFace(user.id);
+                                    Toast.fire({ icon: 'success', title: 'Face verification reset' });
+                                  } catch (e: any) {
+                                    Toast.fire({ icon: 'error', title: e.response?.data?.error || 'Failed to reset face' });
+                                  }
+                                }
+                              }}
+                              title="Reset Face Verification"
+                              className="p-2 text-purple-400 hover:bg-purple-400/10 rounded-lg transition-colors"
+                            >
+                              <Scan className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={async () => {
+                                if(window.confirm('Reset login limits?')) {
+                                  try {
+                                    await adminApi.resetLoginLimits(user.id);
+                                    Toast.fire({ icon: 'success', title: 'Login limits reset' });
+                                  } catch (e: any) {
+                                    Toast.fire({ icon: 'error', title: e.response?.data?.error || 'Failed to reset logins' });
+                                  }
+                                }
+                              }}
+                              title="Reset Login Limits"
+                              className="p-2 text-green-400 hover:bg-green-400/10 rounded-lg transition-colors"
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
                         <button 
                           onClick={() => openEditModal(user)}
@@ -464,7 +509,16 @@ export default function UserManagement() {
         title={`Add New ${activeTab === 'STUDENT' ? 'Student' : 'Admin'}`}
       >
         <div className="space-y-4">
-          {activeTab === 'ADMIN' && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Full Name</label>
+              <input 
+                type="text"
+                value={newUser.name}
+                onChange={(e) => setNewUser({...newUser, name: e.target.value})}
+                className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
+                placeholder="John Doe"
+              />
+            </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1.5">Email Address</label>
               <input 
@@ -472,23 +526,9 @@ export default function UserManagement() {
                 value={newUser.email}
                 onChange={(e) => setNewUser({...newUser, email: e.target.value})}
                 className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
-                placeholder="admin@example.com"
+                placeholder="user@example.com"
               />
             </div>
-          )}
-          {activeTab === 'STUDENT' && (
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Phone Number</label>
-              <input 
-                type="text"
-                value={newUser.phoneNumber}
-                onChange={(e) => setNewUser({...newUser, phoneNumber: e.target.value})}
-                className="w-full bg-gray-50 border border-brand-border rounded-xl px-4 py-3 text-brand-secondary focus:outline-none focus:border-[#E2F835]/50 transition-colors"
-                placeholder="+1234567890"
-              />
-            </div>
-          )}
-          {activeTab === 'ADMIN' && (
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1.5">Password</label>
               <input 
@@ -499,7 +539,6 @@ export default function UserManagement() {
                 placeholder="••••••••"
               />
             </div>
-          )}
           <div className="pt-4 flex gap-3">
             <button
               onClick={() => setIsAddModalOpen(false)}
@@ -531,49 +570,26 @@ export default function UserManagement() {
                 <p className="text-xs text-gray-500 mb-0.5">User ID</p>
                 <p className="font-mono text-brand-secondary text-sm">{selectedUser.id}</p>
               </div>
-              <div className="flex gap-8">
-                <div>
-                  <p className="text-xs text-gray-500 mb-0.5">Email</p>
-                  <p className="text-brand-secondary text-sm">{selectedUser.email || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-500 mb-0.5">Phone</p>
-                  <p className="text-brand-secondary text-sm">{selectedUser.phoneNumber || 'N/A'}</p>
-                </div>
+              <div>
+                <p className="text-xs text-gray-500 mb-0.5">Role</p>
+                <p className="text-brand-secondary text-sm font-bold bg-gray-200 px-2 py-0.5 rounded-md inline-block">{selectedUser.role}</p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-xs text-gray-500 mb-0.5">Email</p>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="w-full bg-white border border-brand-border rounded-lg px-3 py-2 text-brand-secondary text-sm focus:outline-none focus:border-brand-primary transition-colors"
+                  placeholder="Enter email address"
+                />
               </div>
             </div>
 
             <div className="space-y-4">
-              {/* Global Premium Plan Section */}
-              <div className="p-4 bg-gradient-to-br from-brand-primary/10 to-transparent border border-brand-primary/20 rounded-xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-brand-secondary font-medium flex items-center gap-2">
-                      <GraduationCap className="w-4 h-4 text-brand-primary" />
-                      Global Premium Access
-                    </p>
-                    <p className="text-xs text-gray-500">Provide full platform access.</p>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" checked={isPremiumToggle} onChange={(e) => setIsPremiumToggle(e.target.checked)} />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-primary"></div>
-                  </label>
-                </div>
-                
-                {isPremiumToggle && (
-                  <div className="pt-2 border-t border-brand-primary/10">
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Expiration Date</label>
-                    <input 
-                      type="datetime-local" 
-                      value={premiumExpiryDate}
-                      onChange={(e) => setPremiumExpiryDate(e.target.value)}
-                      className="w-full bg-white border border-brand-border rounded-lg px-3 py-2 text-brand-secondary text-sm focus:outline-none focus:border-brand-primary transition-colors"
-                    />
-                  </div>
-                )}
-              </div>
 
               {/* Monthly Subscriptions List */}
+              {selectedUser.role !== 'ADMIN' && (
               <div className="p-4 bg-brand-light border border-brand-border rounded-xl space-y-4">
                 <div>
                   <p className="text-brand-secondary font-medium">Monthly Program Subscriptions</p>
@@ -615,6 +631,48 @@ export default function UserManagement() {
                   )}
                 </div>
               </div>
+              )}
+              
+              {/* Quick Actions */}
+              {selectedUser.role !== 'ADMIN' && (
+              <div className="flex flex-col gap-3 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                <p className="text-gray-700 font-medium text-sm">Quick Actions</p>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if(window.confirm('Reset face verification for this user?')) {
+                        try {
+                          await adminApi.resetFace(selectedUser.id);
+                          Toast.fire({ icon: 'success', title: 'Face verification reset' });
+                        } catch (e: any) {
+                          Toast.fire({ icon: 'error', title: e.response?.data?.error || 'Failed to reset face' });
+                        }
+                      }
+                    }}
+                    className="flex-1 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
+                  >
+                    Reset Face Verification
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if(window.confirm('Reset daily/weekly login limits?')) {
+                        try {
+                          await adminApi.resetLoginLimits(selectedUser.id);
+                          Toast.fire({ icon: 'success', title: 'Login limits reset' });
+                        } catch (e: any) {
+                          Toast.fire({ icon: 'error', title: e.response?.data?.error || 'Failed to reset logins' });
+                        }
+                      }
+                    }}
+                    className="flex-1 px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
+                  >
+                    Reset Login Limits
+                  </button>
+                </div>
+              </div>
+              )}
 
               <div className="flex items-center justify-between p-4 bg-red-500/5 border border-red-500/10 rounded-xl">
                 <div>
@@ -626,6 +684,35 @@ export default function UserManagement() {
                   <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
                 </label>
               </div>
+              
+              {selectedUser.role !== 'ADMIN' && (
+                <div className="flex flex-col gap-3 p-4 bg-gray-50 border border-gray-200 rounded-xl">
+                  <div>
+                    <p className="text-gray-700 font-medium text-sm">Assign Modules</p>
+                    <p className="text-xs text-gray-500">Select programs this student has active access to.</p>
+                  </div>
+                  <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
+                    {programs.map(program => (
+                      <label key={program.id} className="flex items-center gap-2 cursor-pointer p-2 hover:bg-white rounded border border-transparent hover:border-gray-200">
+                        <input 
+                          type="checkbox" 
+                          checked={selectedProgramIds.includes(program.id)} 
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedProgramIds([...selectedProgramIds, program.id]);
+                            } else {
+                              setSelectedProgramIds(selectedProgramIds.filter(id => id !== program.id));
+                            }
+                          }}
+                          className="rounded border-gray-300 text-brand-primary focus:ring-brand-primary"
+                        />
+                        <span className="text-sm font-medium text-gray-700">{program.title}</span>
+                      </label>
+                    ))}
+                    {programs.length === 0 && <p className="text-xs text-gray-500 italic">No programs available</p>}
+                  </div>
+                </div>
+              )}
 
               <div className="p-4 bg-brand-light border border-brand-border rounded-xl space-y-2">
                 <div>

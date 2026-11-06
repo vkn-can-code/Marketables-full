@@ -1,23 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { studentApi } from '../../services/api';
 import { PlayCircle, Library } from 'lucide-react';
 
 export default function StudentCourses() {
   const [courses, setCourses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     studentApi.getPrograms()
       .then(data => {
         setCourses(data);
         setLoading(false);
+        if (window.innerWidth < 1024 && data.length > 0) {
+          const firstUnlocked = data.find((p: any) => !p.isLocked) || data[0];
+          navigate(`/student/program/${firstUnlocked.id}`, { replace: true });
+        }
       })
       .catch(err => {
         console.error('Failed to load courses', err);
         setLoading(false);
       });
-  }, []);
+  }, [navigate]);
 
   if (loading) {
     return <div className="p-8 flex justify-center items-center h-full"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#E2F835]"></div></div>;
@@ -40,7 +45,7 @@ export default function StudentCourses() {
           courses.map(course => (
             <Link 
               key={course.id} 
-              to={`/student/course/${course.id}`}
+              to={`/student/program/${course.id}`}
               className="bg-white border border-brand-border hover:border-[#E2F835]/50 rounded-2xl p-6 transition-all group flex flex-col h-full"
             >
               <div className="w-12 h-12 bg-gray-50 border border-brand-border rounded-xl flex items-center justify-center mb-6 group-hover:bg-brand-primary/10 group-hover:border-brand-primary/30 transition-colors">

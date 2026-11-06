@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateJWT, authorizeRoles, AuthenticatedRequest } from '../middleware/auth';
+import { CompreFaceService } from '../services/compreface';
+const compreface = new CompreFaceService();
 
 const router = Router();
 
@@ -64,20 +66,144 @@ router.get('/content', facultyOrAdmin, async (req: Request, res: Response): Prom
           where: { parentId: null },
           orderBy: { orderIndex: 'asc' },
           include: {
-            videos: { orderBy: { orderIndex: 'asc' } },
+            videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] },
             children: {
               orderBy: { orderIndex: 'asc' },
               include: {
-                videos: { orderBy: { orderIndex: 'asc' } }
+                videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] }
               }
             }
           }
         }
       }
     });
-    res.json(programs);
+
+    const now = Date.now();
+    const enrichedPrograms = programs.map(p => {
+      const durationDays = p.accessDays || 30;
+      const durationMs = durationDays * 24 * 60 * 60 * 1000;
+
+      let totalVideosCount = 0;
+      let expiredVideosCount = 0;
+
+      const processModuleVideos = (m: any): any => {
+        const processedVideos = m.videos.map((v: any) => {
+          totalVideosCount++;
+          const baseTime = v.scheduledDate ? new Date(v.scheduledDate).getTime() : new Date(p.createdAt).getTime();
+          const expiryTime = baseTime + durationMs;
+          const isExpired = now > expiryTime || !v.isPublished;
+          if (isExpired) expiredVideosCount++;
+
+          return {
+            ...v,
+            isExpired,
+            expiryDate: new Date(expiryTime).toISOString(),
+            daysRemaining: isExpired ? 0 : Math.ceil((expiryTime - now) / (24 * 60 * 60 * 1000)),
+            daysPast: isExpired ? Math.floor((now - expiryTime) / (24 * 60 * 60 * 1000)) : 0
+          };
+        });
+
+        return {
+          ...m,
+          videos: processedVideos,
+          children: m.children ? m.children.map(processModuleVideos) : []
+        };
+      };
+
+      const processedModules = p.modules.map(processModuleVideos);
+
+      return {
+        ...p,
+        accessDays: durationDays,
+        totalVideosCount,
+        expiredVideosCount,
+        activeVideosCount: totalVideosCount - expiredVideosCount,
+        modules: processedModules
+      };
+    });
+
+    res.json(enrichedPrograms);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch content' });
+  }
+});
+
+// Get Hidden / Expired Videos (New Admin Module)
+router.get('/hidden-videos', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const programs = await prisma.program.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        modules: {
+          orderBy: { orderIndex: 'asc' },
+          include: {
+            videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] },
+            children: {
+              orderBy: { orderIndex: 'asc' },
+              include: {
+                videos: { orderBy: [{ orderIndex: 'asc' }, { scheduledDate: 'asc' }, { id: 'asc' }] }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    const now = Date.now();
+    const hiddenVideos: any[] = [];
+
+    for (const program of programs) {
+      const durationDays = program.accessDays || 30;
+      const durationMs = durationDays * 24 * 60 * 60 * 1000;
+
+      const collectHidden = (mod: any) => {
+        for (const video of mod.videos || []) {
+          const baseTime = video.scheduledDate ? new Date(video.scheduledDate).getTime() : new Date(program.createdAt).getTime();
+          const expiryTime = baseTime + durationMs;
+          const isExpired = now > expiryTime;
+          const isHidden = isExpired || !video.isPublished;
+
+          if (isHidden) {
+            hiddenVideos.push({
+              id: video.id,
+              title: video.title,
+              videoType: video.videoType,
+              videoUrlOrId: video.videoUrlOrId,
+              orderIndex: video.orderIndex,
+              scheduledDate: video.scheduledDate,
+              isFree: video.isFree,
+              isPublished: video.isPublished,
+              moduleId: mod.id,
+              moduleTitle: mod.title,
+              programId: program.id,
+              programTitle: program.title,
+              accessDays: durationDays,
+              expiryDate: new Date(expiryTime).toISOString(),
+              isExpired,
+              daysPast: isExpired ? Math.floor((now - expiryTime) / (24 * 60 * 60 * 1000)) : 0
+            });
+          }
+        }
+
+        if (mod.children) {
+          for (const child of mod.children) {
+            collectHidden(child);
+          }
+        }
+      };
+
+      for (const mod of program.modules) {
+        collectHidden(mod);
+      }
+    }
+
+    // Sort by most recently expired first
+    hiddenVideos.sort((a, b) => new Date(b.expiryDate).getTime() - new Date(a.expiryDate).getTime());
+
+    res.json(hiddenVideos);
+  } catch (error) {
+    console.error('Failed to fetch hidden videos:', error);
+    res.status(500).json({ error: 'Failed to fetch hidden videos' });
   }
 });
 
@@ -85,8 +211,17 @@ router.get('/content', facultyOrAdmin, async (req: Request, res: Response): Prom
 router.post('/programs', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
     const { title, monthName, year, description, accessDays, price } = req.body;
+    const currentMonth = monthName || new Date().toLocaleString('default', { month: 'long' });
+    const currentYear = year || new Date().getFullYear();
     const program = await prisma.program.create({
-      data: { title, monthName, year, description, accessDays, price: price || 0 }
+      data: { 
+        title, 
+        monthName: currentMonth, 
+        year: currentYear, 
+        description: description || '', 
+        accessDays: accessDays ? Math.max(1, parseInt(accessDays, 10)) : 30, 
+        price: price || 0 
+      }
     });
     res.json(program);
   } catch (error) {
@@ -98,9 +233,17 @@ router.post('/programs', facultyOrAdmin, async (req: Request, res: Response): Pr
 router.put('/programs/:id', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
     const { title, monthName, year, description, accessDays, price } = req.body;
+    const updateData: any = {};
+    if (title !== undefined) updateData.title = title;
+    if (description !== undefined) updateData.description = description;
+    if (accessDays !== undefined) updateData.accessDays = Math.max(1, parseInt(accessDays, 10));
+    if (price !== undefined) updateData.price = price;
+    if (monthName !== undefined) updateData.monthName = monthName;
+    if (year !== undefined) updateData.year = year;
+
     const program = await prisma.program.update({
       where: { id: req.params.id as string },
-      data: { title, monthName, year, description, accessDays, price: price || 0 }
+      data: updateData
     });
     res.json(program);
   } catch (error) {
@@ -108,13 +251,56 @@ router.put('/programs/:id', facultyOrAdmin, async (req: Request, res: Response):
   }
 });
 
+// Extend Video Validity / Re-activate
+router.post('/videos/:id/extend', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { days } = req.body;
+    // Set scheduledDate to now (or extend by days) so the validity resets
+    const newScheduledDate = new Date();
+    const video = await prisma.video.update({
+      where: { id: req.params.id as string },
+      data: {
+        scheduledDate: newScheduledDate,
+        isPublished: true
+      }
+    });
+    res.json({ success: true, video });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to extend video validity' });
+  }
+});
+
 // Delete Program
 router.delete('/programs/:id', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
-    await prisma.program.delete({ where: { id: req.params.id as string } });
+    const programId = req.params.id as string;
+    
+    const modules = await prisma.module.findMany({ where: { programId } });
+    const moduleIds = modules.map(m => m.id);
+    
+    const videos = await prisma.video.findMany({ where: { moduleId: { in: moduleIds } } });
+    const videoIds = videos.map(v => v.id);
+    
+    const subscriptions = await prisma.programSubscription.findMany({ where: { programId } });
+    const subIds = subscriptions.map(s => s.id);
+    
+    await prisma.$transaction([
+      prisma.reactivationHistory.deleteMany({ where: { subscriptionId: { in: subIds } } }),
+      prisma.programSubscription.deleteMany({ where: { programId } }),
+      prisma.userProgress.deleteMany({ where: { videoId: { in: videoIds } } }),
+      prisma.bookmark.deleteMany({ where: { videoId: { in: videoIds } } }),
+      prisma.video.deleteMany({ where: { moduleId: { in: moduleIds } } }),
+      prisma.module.deleteMany({ where: { programId } }),
+      prisma.program.delete({ where: { id: programId } })
+    ]);
+    
     res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete program' });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
+      res.json({ success: true });
+    } else {
+      res.status(500).json({ error: 'Failed to delete program' });
+    }
   }
 });
 
@@ -162,50 +348,69 @@ router.put('/modules/:id/publish', facultyOrAdmin, async (req: Request, res: Res
 // Delete Module
 router.delete('/modules/:id', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
-    await prisma.module.delete({ where: { id: req.params.id as string } });
+    const moduleId = req.params.id as string;
+    
+    const videos = await prisma.video.findMany({ where: { moduleId } });
+    const videoIds = videos.map(v => v.id);
+    
+    await prisma.$transaction([
+      prisma.userProgress.deleteMany({ where: { videoId: { in: videoIds } } }),
+      prisma.bookmark.deleteMany({ where: { videoId: { in: videoIds } } }),
+      prisma.video.deleteMany({ where: { moduleId } }),
+      prisma.module.delete({ where: { id: moduleId } })
+    ]);
+
     res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete module' });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
+      res.json({ success: true });
+    } else {
+      res.status(500).json({ error: 'Failed to delete module' });
+    }
   }
 });
 
-// Get Cloudflare Direct Upload URL
+// Get Bunny.net Upload Credentials
 router.post('/videos/upload-url', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
-    const CF_ACCOUNT_ID = process.env.CF_ACCOUNT_ID || '3fc15be46dccaf05dbb15b19d2f6d7df';
-    const CF_API_TOKEN = process.env.CF_API_TOKEN;
+    const BUNNY_LIBRARY_ID = process.env.BUNNY_LIBRARY_ID || '768249';
+    const BUNNY_API_KEY = process.env.BUNNY_API_KEY || '6cac7348-71aa-4203-b07015afeea5-fc02-4ac2';
+    const { title } = req.body;
 
-    if (!CF_API_TOKEN) {
-      // Mock mode for local dev without a real token
-      res.json({
-        uploadURL: 'mock_url',
-        uid: 'mock_uid_' + Date.now()
-      });
-      return;
-    }
-
-    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/stream/direct_upload`, {
+    // 1. Create the video object in Bunny.net
+    const createRes = await fetch(`https://video.bunnycdn.com/library/${BUNNY_LIBRARY_ID}/videos`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${CF_API_TOKEN}`,
-        'Content-Type': 'application/json'
+        'AccessKey': BUNNY_API_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
       },
-      body: JSON.stringify({
-        maxDurationSeconds: 14400, // 4 hours
-        requireSignedURLs: false
-      })
+      body: JSON.stringify({ title: title || 'Untitled Video' })
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Cloudflare direct_upload error:', errorText);
-      throw new Error('Failed to get upload URL from Cloudflare');
+    if (!createRes.ok) {
+      const errorText = await createRes.text();
+      console.error('Bunny create video error:', errorText);
+      throw new Error('Failed to create video in Bunny.net');
     }
 
-    const data = await response.json();
+    const data = await createRes.json();
+    const videoId = data.guid;
+
+    // 2. Generate TUS Signature
+    const crypto = require('crypto');
+    const expirationTime = Math.floor(Date.now() / 1000) + (4 * 60 * 60); // 4 hours
+    const signature = crypto.createHash('sha256').update(BUNNY_LIBRARY_ID + BUNNY_API_KEY + expirationTime + videoId).digest('hex');
+
     res.json({
-      uploadURL: data.result.uploadURL,
-      uid: data.result.uid
+      uploadURL: `https://video.bunnycdn.com/tusupload`,
+      uid: videoId,
+      bunnyParams: {
+        libraryId: BUNNY_LIBRARY_ID,
+        videoId: videoId,
+        signature: signature,
+        expirationTime: expirationTime
+      }
     });
   } catch (error) {
     console.error('Direct upload URL error:', error);
@@ -217,12 +422,23 @@ router.post('/videos/upload-url', facultyOrAdmin, async (req: Request, res: Resp
 router.post('/videos', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
     const { title, videoType, videoUrlOrId, orderIndex, isFree, moduleId, scheduledDate } = req.body;
+
+    let targetOrderIndex = orderIndex;
+    if (targetOrderIndex === undefined || targetOrderIndex === null) {
+      const existingVideos = await prisma.video.findMany({
+        where: { moduleId },
+        select: { orderIndex: true }
+      });
+      const maxOrder = existingVideos.reduce((max, v) => Math.max(max, v.orderIndex), -1);
+      targetOrderIndex = maxOrder + 1;
+    }
+
     const video = await prisma.video.create({
       data: { 
         title, 
-        videoType: videoType || 'CLOUDFLARE', 
+        videoType: videoType || 'BUNNY', 
         videoUrlOrId, 
-        orderIndex: orderIndex || 0, 
+        orderIndex: targetOrderIndex, 
         isFree: isFree || false, 
         moduleId, 
         scheduledDate: scheduledDate ? new Date(scheduledDate) : null 
@@ -266,10 +482,19 @@ router.delete('/videos/:id', facultyOrAdmin, async (req: Request, res: Response)
       }
     }
 
-    await prisma.video.delete({ where: { id: videoId } });
+    await prisma.$transaction([
+      prisma.userProgress.deleteMany({ where: { videoId } }),
+      prisma.bookmark.deleteMany({ where: { videoId } }),
+      prisma.video.delete({ where: { id: videoId } })
+    ]);
+
     res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete video' });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
+      res.json({ success: true });
+    } else {
+      res.status(500).json({ error: 'Failed to delete video' });
+    }
   }
 });
 
@@ -331,7 +556,7 @@ router.put('/videos/:id/publish', facultyOrAdmin, async (req: Request, res: Resp
 // Create Student Account
 router.post('/users/student', adminOnly, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, phoneNumber, password, name } = req.body;
+    const { email, phoneNumber, password, name, programId } = req.body;
     
     // Check if exists
     const existing = await prisma.user.findFirst({ 
@@ -354,15 +579,32 @@ router.post('/users/student', adminOnly, async (req: Request, res: Response): Pr
     const user = await prisma.user.create({
       data: {
         email: email || null,
-        phoneNumber,
+        phoneNumber: phoneNumber || null,
         password: hashedPassword,
         fullName: name,
         role: 'STUDENT'
       }
     });
 
+    if (programId) {
+      const program = await prisma.program.findUnique({ where: { id: programId } });
+      if (program) {
+        const endDate = new Date();
+        endDate.setDate(endDate.getDate() + (program.accessDays || 365));
+        await prisma.programSubscription.create({
+          data: {
+            userId: user.id,
+            programId: program.id,
+            endDate,
+            status: 'ACTIVE'
+          }
+        });
+      }
+    }
+
     res.json(user);
   } catch (error) {
+    console.error('Failed to create student:', error);
     res.status(500).json({ error: 'Failed to create student account' });
   }
 });
@@ -391,8 +633,8 @@ router.post('/users/admin', adminOnly, async (req: Request, res: Response): Prom
 
     const user = await prisma.user.create({
       data: {
-        email,
-        phoneNumber,
+        email: email || null,
+        phoneNumber: phoneNumber || null,
         password: hashedPassword,
         fullName: name,
         role: 'ADMIN'
@@ -401,6 +643,7 @@ router.post('/users/admin', adminOnly, async (req: Request, res: Response): Prom
 
     res.json(user);
   } catch (error) {
+    console.error('Failed to create admin:', error);
     res.status(500).json({ error: 'Failed to create admin account' });
   }
 });
@@ -411,9 +654,18 @@ router.post('/users/admin', adminOnly, async (req: Request, res: Response): Prom
 router.delete('/users/:id', adminOnly, async (req: Request, res: Response): Promise<void> => {
   try {
     const id = req.params.id as string;
+    await prisma.device.deleteMany({ where: { userId: id } });
+    await prisma.programSubscription.deleteMany({ where: { userId: id } });
+    await prisma.userProgress.deleteMany({ where: { userId: id } });
+    await prisma.notification.deleteMany({ where: { userId: id } });
+    try {
+      const u = await prisma.user.findUnique({ where: { id } });
+      if (u?.isFaceEnrolled) await compreface.deleteSubject(id);
+    } catch (_) {}
     await prisma.user.delete({ where: { id } });
     res.json({ success: true });
   } catch (error) {
+    console.error('Delete user error:', error);
     res.status(500).json({ error: 'Failed to delete user' });
   }
 });
@@ -424,17 +676,23 @@ router.put('/modules/:id/reorder-videos', facultyOrAdmin, async (req: Request, r
     const id = req.params.id as string;
     const { videos } = req.body; // Array of { id, orderIndex }
     
+    if (!Array.isArray(videos)) {
+      res.status(400).json({ error: 'videos array is required' });
+      return;
+    }
+
     // Process reordering in a transaction
     await prisma.$transaction(
-      videos.map((v: any) => 
+      videos.map((v: any, index: number) => 
         prisma.video.update({
           where: { id: v.id },
-          data: { orderIndex: v.orderIndex }
+          data: { orderIndex: typeof v.orderIndex === 'number' ? v.orderIndex : index }
         })
       )
     );
-    res.json({ success: true });
+    res.json({ success: true, message: 'Videos reordered successfully' });
   } catch (error) {
+    console.error('Reorder videos error:', error);
     res.status(500).json({ error: 'Failed to reorder videos' });
   }
 });
@@ -447,7 +705,10 @@ router.put('/modules/:id/reorder-videos', facultyOrAdmin, async (req: Request, r
 router.get('/users', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
     const users = await prisma.user.findMany({
-      include: { devices: true }
+      include: { 
+        devices: true,
+        programSubscriptions: { include: { program: true } }
+      }
     });
     res.json(users);
   } catch (error) {
@@ -459,18 +720,52 @@ router.get('/users', facultyOrAdmin, async (req: Request, res: Response): Promis
 router.put('/users/:id', adminOnly, async (req: Request, res: Response): Promise<void> => {
   try {
     const id = req.params.id as string;
-    const { isPremium, isBlocked, premiumExpiry } = req.body;
-    
-    const user = await prisma.user.update({
-      where: { id },
-      data: { 
-        isPremium, 
-        isBlocked,
-        premiumExpiry: premiumExpiry ? new Date(premiumExpiry) : null
+    const { email, isBlocked, isPremium, premiumExpiry, password, programIds } = req.body;
+    const updateData: any = {
+      isBlocked,
+      isPremium,
+      premiumExpiry: premiumExpiry ? new Date(premiumExpiry) : null
+    };
+    if (email !== undefined) {
+      updateData.email = email || null;
+    }
+    if (password) {
+      const bcrypt = require('bcrypt');
+      updateData.password = await bcrypt.hash(password, 10);
+    }
+    const user = await prisma.user.update({ where: { id }, data: updateData });
+    if (programIds !== undefined) {
+      const ids: string[] = Array.isArray(programIds)
+        ? programIds
+        : (programIds ? String(programIds).split(',').filter(Boolean) : []);
+
+      // Remove existing active subscriptions that are NOT in the new list
+      await prisma.programSubscription.deleteMany({
+        where: {
+          userId: user.id,
+          status: 'ACTIVE',
+          programId: { notIn: ids }
+        }
+      });
+
+      // Add new ones
+      for (const programId of ids) {
+        const program = await prisma.program.findUnique({ where: { id: programId } });
+        if (!program) continue;
+        const existing = await prisma.programSubscription.findFirst({
+          where: { userId: user.id, programId: program.id, status: 'ACTIVE' }
+        });
+        if (existing) continue;
+        const endDate = new Date();
+        endDate.setDate(endDate.getDate() + (program.accessDays || 365));
+        await prisma.programSubscription.create({
+          data: { userId: user.id, programId: program.id, endDate, status: 'ACTIVE' }
+        });
       }
-    });
+    }
     res.json(user);
   } catch (error) {
+    console.error('Update user error:', error);
     res.status(500).json({ error: 'Failed to update user' });
   }
 });
@@ -485,6 +780,41 @@ router.post('/users/:id/revoke-device', adminOnly, async (req: Request, res: Res
     res.json({ success: true, message: 'Device bindings revoked for user' });
   } catch (error) {
     res.status(500).json({ error: 'Failed to revoke device' });
+  }
+});
+
+// Reset Login Limits
+router.post('/users/:id/reset-logins', adminOnly, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = req.params.id as string;
+    await prisma.user.update({
+      where: { id },
+      data: {
+        dailyLoginCount: 0,
+        weeklyLoginCount: 0
+      }
+    });
+    res.json({ success: true, message: 'Login limits reset successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to reset login limits' });
+  }
+});
+
+// Reset Face Enrollment
+router.post('/users/:id/reset-face', adminOnly, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = req.params.id as string;
+    await prisma.user.update({
+      where: { id },
+      data: {
+        isFaceEnrolled: false,
+        faceSubjectId: null
+      }
+    });
+    res.json({ success: true, message: 'Face enrollment reset successfully' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to reset face enrollment' });
   }
 });
 
@@ -615,8 +945,13 @@ router.delete('/courses/:id', facultyOrAdmin, async (req: Request, res: Response
     const id = req.params.id as string;
     await prisma.course.delete({ where: { id } });
     res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to delete course' });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
+      // Record already deleted, ignore
+      res.json({ success: true });
+    } else {
+      res.status(500).json({ error: 'Failed to delete course' });
+    }
   }
 });
 

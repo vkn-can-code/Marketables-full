@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { TrendingUp, Star, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { publicApi } from '../services/api';
@@ -31,8 +31,8 @@ const defaultPricing: PricingConfig = {
     subtitle: '',
     description: 'Explore our platform and get access to limited introductory free modules.',
     features: ['Access to Free Modules', 'Community Support'],
-    buttonText: 'Sign Up for Free',
-    buttonLink: '/register',
+    buttonText: 'Get Started',
+    buttonLink: '/login',
   },
   premiumTier: {
     title: 'Program Access',
@@ -44,7 +44,7 @@ const defaultPricing: PricingConfig = {
     description: "Purchase access to a specific month's learning program. Complete it within 90 days to earn your certificate.",
     features: ['Full access to all Program Modules', 'Exclusive video content', 'Earn a Professional Certificate'],
     buttonText: 'Get Started',
-    buttonLink: '/register',
+    buttonLink: '/login',
   },
   sectionTitle: 'Invest in your career with Marketable',
   sectionSubtitle: 'Get 90 days of access to our intensive monthly learning programs.',
@@ -67,6 +67,7 @@ const staggerContainer = {
 
 export default function Landing() {
   const navigate = useNavigate();
+  const { openEnquiry } = useOutletContext<{ openEnquiry: () => void }>();
   const [pricing, setPricing] = useState<PricingConfig>(defaultPricing);
   const [courses, setCourses] = useState<any[]>([]);
 
@@ -105,7 +106,7 @@ export default function Landing() {
           </motion.p>
           <motion.div variants={fadeUpVariant} className="flex flex-col sm:flex-row gap-5 justify-center lg:justify-start">
             <button 
-              onClick={() => navigate('/register')}
+              onClick={() => navigate('/login')}
               className="group bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold text-lg shadow-[0_0_40px_rgba(37,99,235,0.4)] hover:bg-blue-500 hover:shadow-[0_0_60px_rgba(37,99,235,0.6)] transition-all flex items-center justify-center gap-2"
             >
               Start Learning Now
@@ -221,7 +222,7 @@ export default function Landing() {
                 ))}
               </ul>
               <button 
-                onClick={() => navigate(pricing.freeTier.buttonLink)}
+                onClick={openEnquiry}
                 className="w-full py-4 rounded-2xl font-bold bg-white text-[#0B1120] border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-all"
               >
                 {pricing.freeTier.buttonText}
@@ -254,7 +255,7 @@ export default function Landing() {
                 ))}
               </ul>
               <button 
-                onClick={() => navigate(pricing.premiumTier.buttonLink)}
+                onClick={openEnquiry}
                 className="w-full py-4 rounded-2xl font-bold bg-blue-600 text-white hover:bg-blue-500 hover:shadow-[0_0_30px_rgba(37,99,235,0.3)] transition-all relative z-10"
               >
                 {pricing.premiumTier.buttonText}

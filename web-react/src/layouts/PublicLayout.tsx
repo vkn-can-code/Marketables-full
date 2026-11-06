@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet, useNavigate, Link } from 'react-router-dom';
 import { Search, ChevronDown, TrendingUp, Menu, X } from 'lucide-react';
+import { EnquiryModal } from '../components/EnquiryModal';
 
 export default function PublicLayout() {
   const navigate = useNavigate();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isEnquiryOpen, setIsEnquiryOpen] = useState(false);
   const isLoggedIn = !!localStorage.getItem('token');
 
   return (
@@ -53,16 +55,16 @@ export default function PublicLayout() {
           ) : (
             <>
               <button 
+                onClick={() => setIsEnquiryOpen(true)}
+                className="px-4 py-2 text-brand-secondary font-semibold hover:text-brand-primary transition-colors text-sm"
+              >
+                Enquiry
+              </button>
+              <button 
                 onClick={() => navigate('/login')}
                 className="px-4 py-2 text-brand-secondary font-semibold hover:text-brand-primary transition-colors text-sm"
               >
                 Login
-              </button>
-              <button 
-                onClick={() => navigate('/register')}
-                className="px-5 py-3 rounded bg-brand-primary text-white font-bold hover:bg-blue-700 transition-colors text-sm shadow-sm"
-              >
-                Join for Free
               </button>
             </>
           )}
@@ -123,12 +125,6 @@ export default function PublicLayout() {
                 >
                   Login
                 </button>
-                <button 
-                  onClick={() => { setIsMobileMenuOpen(false); navigate('/register'); }}
-                  className="w-full mt-6 px-4 py-3.5 rounded bg-[#0B57D0] text-white font-bold hover:bg-[#0842a0] transition-colors shadow-sm text-center"
-                >
-                  Join for Free
-                </button>
               </>
             )}
           </div>
@@ -137,8 +133,10 @@ export default function PublicLayout() {
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col">
-        <Outlet />
+        <Outlet context={{ openEnquiry: () => setIsEnquiryOpen(true) }} />
       </main>
+
+      <EnquiryModal isOpen={isEnquiryOpen} onClose={() => setIsEnquiryOpen(false)} />
 
       {/* Footer */}
       <footer className="bg-brand-light pt-16 pb-8 px-6 lg:px-24 border-t border-brand-border">

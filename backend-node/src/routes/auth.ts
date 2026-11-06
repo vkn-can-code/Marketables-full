@@ -2,77 +2,96 @@ import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { prisma } from '../prisma';
+import { authenticateJWT, AuthenticatedRequest } from '../middleware/auth';
+import multer from 'multer';
+import { CompreFaceService } from '../services/compreface';
+import { checkAndUpdateLoginLimits } from '../services/loginLimits';
+
+const compreface = new CompreFaceService();
+const upload = multer({ storage: multer.memoryStorage() });
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret';
 
-// Mobile Login via MSG91 SendOTP Widget
-router.post('/widget-login', async (req: Request, res: Response): Promise<void> => {
+
+// Register via Email & Password
+router.post('/register', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { token, deviceId, name, email, isRegister } = req.body;
+    const { email, password, fullName, phoneNumber, deviceId } = req.body;
 
-    if (!token || !deviceId) {
-      res.status(400).json({ error: 'Token and Device ID are required' });
+    if (!email || !password || !deviceId) {
+      res.status(400).json({ error: 'Email, password, and device ID are required' });
       return;
     }
 
-    const authKey = process.env.MSG91_AUTH_KEY;
-    const url = `https://api.msg91.com/api/v5/widget/verifyAccessToken`;
+    const existingUser = await prisma.user.findUnique({ where: { email } });
+    if (existingUser) {
+      res.status(400).json({ error: 'User with this email already exists' });
+      return;
+    }
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'authkey': authKey || '',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ "access-token": token })
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: hashedPassword,
+        fullName: fullName || 'User',
+        phoneNumber,
+        role: 'STUDENT'
+      }
     });
-    const data = await response.json();
-    console.log('MSG91 Widget Verify Response:', data);
 
-    if (data.type === 'error' || data.hasError) {
-      res.status(400).json({ error: data.message || 'Invalid Token' });
+    const device = await prisma.device.create({
+      data: { deviceId, userId: user.id, isActive: true }
+    });
+
+    const sessionToken = jwt.sign(
+      { id: user.id, deviceId: device.deviceId, role: user.role },
+      JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+
+    res.json({
+      message: 'Registration successful',
+      token: sessionToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        isFaceEnrolled: user.isFaceEnrolled
+      }
+    });
+  } catch (error) {
+    console.error('Registration error:', error);
+    res.status(500).json({ error: 'Failed to register' });
+  }
+});
+
+// Email/Password Login
+router.post('/login', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { email, password, deviceId } = req.body;
+
+    if (!email || !password || !deviceId) {
+      res.status(400).json({ error: 'Email, password and device ID are required' });
       return;
     }
 
-    // The verified number is typically in data.message if the API follows standard MSG91 conventions, 
-    // or data.mobile. If they return a JWT payload inside data.message, we'll try to extract the mobile number.
-    // Assuming data.message contains the mobile number for a successful response.
-    let mobile = data.mobile || data.message;
-    if (typeof data.message === 'string' && data.message.match(/^\d+$/)) {
-      mobile = data.message;
-    }
-
-    if (!mobile) {
-      res.status(400).json({ error: 'Failed to extract mobile number from MSG91 response' });
+    const user = await prisma.user.findFirst({ 
+      where: { 
+        email: { equals: email, mode: 'insensitive' } 
+      } 
+    });
+    if (!user || !user.password) {
+      res.status(401).json({ error: 'Invalid credentials' });
       return;
     }
 
-    // Ensure phone number has +91 for DB consistency
-    const phoneNumberStr = mobile.toString();
-    const formattedPhone = phoneNumberStr.startsWith('+') ? phoneNumberStr : '+' + phoneNumberStr;
-
-    // Find or create user
-    let user = await prisma.user.findUnique({ where: { phoneNumber: formattedPhone } });
-
-    if (isRegister) {
-      if (user) {
-        res.status(400).json({ error: 'User with this phone number already exists' });
-        return;
-      }
-      user = await prisma.user.create({
-        data: {
-          phoneNumber: formattedPhone,
-          fullName: name || 'User',
-          email: email || undefined,
-          role: 'STUDENT'
-        }
-      });
-    } else {
-      if (!user) {
-        // Fallback for login if user doesn't exist
-        user = await prisma.user.create({ data: { phoneNumber: formattedPhone, fullName: name || 'User', role: 'STUDENT' } });
-      }
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid credentials' });
+      return;
     }
 
     if (user.isBlocked) {
@@ -80,9 +99,16 @@ router.post('/widget-login', async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    const limitCheck = await checkAndUpdateLoginLimits(user.id);
+    if (!limitCheck.allowed) {
+      res.status(403).json({ error: limitCheck.error });
+      return;
+    }
+
     // Find or create device
     let device = await prisma.device.findUnique({ where: { deviceId } });
 
+    // SINGLE DEVICE LOCKOUT
     await prisma.device.updateMany({
       where: { userId: user.id, id: { not: device?.id } },
       data: { isActive: false }
@@ -99,81 +125,6 @@ router.post('/widget-login', async (req: Request, res: Response): Promise<void> 
       });
     }
 
-    // Generate strict JWT bound to this device
-    const sessionToken = jwt.sign(
-      { id: user.id, deviceId: device.deviceId, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      message: 'Login successful via Widget',
-      token: sessionToken,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role
-      }
-    });
-
-  } catch (error) {
-    console.error('Widget Login error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Mobile Login - Receives SIM verified phone number and unique Device ID
-router.post('/login', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { phoneNumber, deviceId } = req.body;
-
-    if (!phoneNumber || !deviceId) {
-      res.status(400).json({ error: 'Phone number and device ID are required' });
-      return;
-    }
-
-    // Find or create user
-    let user = await prisma.user.findUnique({ where: { phoneNumber } });
-    if (!user) {
-      user = await prisma.user.create({ data: { phoneNumber, role: req.body.devRole || 'STUDENT' } });
-    } else if (req.body.devRole) {
-      user = await prisma.user.update({ where: { id: user.id }, data: { role: req.body.devRole } });
-    }
-
-    if (user.isBlocked) {
-      res.status(403).json({ error: 'This account has been blocked by the administrator.' });
-      return;
-    }
-
-    // Find or create device
-    let device = await prisma.device.findUnique({ where: { deviceId } });
-
-    // SINGLE DEVICE LOCKOUT: 
-    // Set all other devices for this user to inactive.
-    await prisma.device.updateMany({
-      where: { userId: user.id, id: { not: device?.id } },
-      data: { isActive: false }
-    });
-
-    if (!device) {
-      device = await prisma.device.create({
-        data: {
-          deviceId,
-          userId: user.id,
-          isActive: true
-        }
-      });
-    } else {
-      // Re-activate this device if it was previously locked out and reassign to current user
-      device = await prisma.device.update({
-        where: { id: device.id },
-        data: { isActive: true, lastActive: new Date(), userId: user.id }
-      });
-    }
-
-    // Generate strict JWT bound to this device
     const token = jwt.sign(
       { id: user.id, deviceId: device.deviceId, role: user.role },
       JWT_SECRET,
@@ -185,400 +136,192 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
       token,
       user: {
         id: user.id,
-        phoneNumber: user.phoneNumber,
-        role: user.role
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        isFaceEnrolled: user.isFaceEnrolled
       }
     });
   } catch (error) {
-    console.error('Mobile Login error:', error);
+    console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
-
-// MSG91 Widget Verify Token & Login
-router.post('/msg91-login', async (req: Request, res: Response): Promise<void> => {
+// Face Enrollment
+router.post('/face/enroll', authenticateJWT, upload.single('image'), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const { 'access-token': accessToken, deviceId } = req.body;
-
-    if (!accessToken || !deviceId) {
-      res.status(400).json({ error: 'Access token and device ID are required' });
+    const user = req.user!;
+    if (!req.file) {
+      res.status(400).json({ error: 'Image is required' });
       return;
     }
 
-    const authKey = process.env.MSG91_AUTH_KEY;
-    if (!authKey) {
-      console.error('MSG91_AUTH_KEY is missing from environment variables');
-      res.status(500).json({ error: 'Server misconfiguration' });
-      return;
-    }
-
-    // Call MSG91 to verify the token
-    const msg91Res = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        authkey: authKey,
-        "access-token": accessToken
-      })
+    await compreface.enrollFace(req.file.buffer, user.id);
+    
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { isFaceEnrolled: true }
     });
 
-    const msg91Data = await msg91Res.json();
+    res.json({ success: true, message: 'Face registered successfully' });
+  } catch (error: any) {
+    console.error('Face enroll error:', error);
+    res.status(500).json({ error: 'Failed to register face. Please try again.' });
+  }
+});
 
-    // Msg91 standard response includes message as 'Verified' and mobile number inside message/mobile field 
-    // or as a direct property. We assume type === 'success'.
-    if (msg91Data.type !== 'success') {
-      res.status(401).json({ error: 'OTP verification failed', details: msg91Data });
+// Face Verification
+router.post('/face/verify', authenticateJWT, upload.single('image'), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    if (!req.file) {
+      res.status(400).json({ error: 'Image is required' });
       return;
     }
 
-    // Usually MSG91 returns the mobile number inside `msg91Data.message`
-    // The exact format is something like `{"type":"success","message":"919876543210"}` or `{"message": {"mobile": "..."}}`
-    // We will extract it safely.
-    let phoneNumber = msg91Data.message?.mobile || msg91Data.mobile || msg91Data.message;
-    if (typeof phoneNumber !== 'string') {
-      res.status(400).json({ error: 'Could not extract phone number from MSG91 response', details: msg91Data });
-      return;
+    const result = await compreface.verifyFace(req.file.buffer, user.id);
+    
+    if (result.match) {
+      res.json({ success: true, similarity: result.similarity });
+    } else {
+      res.status(401).json({ error: 'Face not recognized. Please try again.' });
     }
+  } catch (error: any) {
+    console.error('Face verify error:', error);
+    res.status(500).json({ error: 'Failed to verify face. Please ensure good lighting and try again.' });
+  }
+});
 
-    // Ensure it starts with a plus if missing, or just normalize it depending on your needs.
-    // E.g., "+919876543210" vs "919876543210"
-    if (!phoneNumber.startsWith('+')) {
-      phoneNumber = '+' + phoneNumber;
-    }
-
-    // Find or create user
-    let user = await prisma.user.findUnique({ where: { phoneNumber } });
+// Validate Session
+router.get('/validate-session', authenticateJWT, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
     if (!user) {
-      user = await prisma.user.create({ data: { phoneNumber } });
-    }
-
-    if (user.isBlocked) {
-      res.status(403).json({ error: 'This account has been blocked by the administrator.' });
+      res.status(404).json({ error: 'User not found' });
       return;
     }
-
-    // Find or create device
-    let device = await prisma.device.findUnique({ where: { deviceId } });
-
-    // SINGLE DEVICE LOCKOUT: 
-    // Set all other devices for this user to inactive.
-    await prisma.device.updateMany({
-      where: { userId: user.id, id: { not: device?.id } },
-      data: { isActive: false }
+    res.json({ 
+      user: { 
+        id: user.id, 
+        phoneNumber: user.phoneNumber, 
+        role: user.role, 
+        fullName: user.fullName, 
+        isFaceEnrolled: user.isFaceEnrolled 
+      } 
     });
+  } catch (error) {
+    res.status(500).json({ error: 'Session validation failed' });
+  }
+});
 
-    if (!device) {
-      device = await prisma.device.create({
-        data: {
-          deviceId,
-          userId: user.id,
-          isActive: true
-        }
+// Logout Endpoint
+router.post('/logout', authenticateJWT, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const user = req.user!;
+    if (user.deviceId) {
+      await prisma.device.updateMany({
+        where: { deviceId: user.deviceId, userId: user.id },
+        data: { isActive: false }
       });
     } else {
-      // Re-activate this device if it was previously locked out
-      device = await prisma.device.update({
-        where: { id: device.id },
-        data: { isActive: true, lastActive: new Date() }
+      await prisma.device.updateMany({
+        where: { userId: user.id, isActive: true },
+        data: { isActive: false }
       });
     }
-
-    // Generate strict JWT bound to this device
-    const token = jwt.sign(
-      { id: user.id, deviceId: device.deviceId, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      message: 'Login successful via MSG91',
-      token,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        role: user.role
-      }
-    });
+    res.json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    console.error('MSG91 Login error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    console.error('Logout error:', error);
+    res.status(500).json({ error: 'Failed to log out' });
   }
 });
-router.post('/web-login', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email, password } = req.body;
 
-    if (!email || !password) {
-      res.status(400).json({ error: 'Email and password are required' });
+
+import nodemailer from 'nodemailer';
+
+const getTransporter = () => {
+  const user = process.env.EMAIL_USER || 'themarketablestore@gmail.com';
+  const pass = (process.env.EMAIL_PASS || 'nphzlzhjfdobxxuw').replace(/\s+/g, '');
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user, pass }
+  });
+};
+
+router.post('/forgot-password', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      res.status(400).json({ error: 'Email is required' });
       return;
     }
-
+    
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !user.password) {
-      res.status(401).json({ error: 'Invalid credentials' });
-      return;
-    }
-
-    if (user.isBlocked) {
-      res.status(403).json({ error: 'This account has been blocked by the administrator.' });
-      return;
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      res.status(401).json({ error: 'Invalid credentials' });
-      return;
-    }
-
-    // Single Device Lockout for Web
-    // In a web browser, we don't have a hardware ID, so we generate a random UUID for this login session
-    const crypto = require('crypto');
-    const sessionId = 'web-' + crypto.randomUUID();
-
-    // Invalidate all other active sessions (devices) for this user
-    await prisma.device.updateMany({
-      where: { userId: user.id },
-      data: { isActive: false }
-    });
-
-    // Create new active session record
-    const device = await prisma.device.create({
-      data: {
-        deviceId: sessionId,
-        userId: user.id,
-        isActive: true
-      }
-    });
-
-    const token = jwt.sign(
-      { id: user.id, role: user.role, deviceId: device.deviceId },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      message: 'Web Login successful',
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        fullName: user.fullName
-      }
-    });
-  } catch (error) {
-    console.error('Web Login error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Web Register - For Students
-router.post('/web-register', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email, password, fullName, phoneNumber } = req.body;
-
-    if (!email || !password) {
-      res.status(400).json({ error: 'Email and password are required' });
-      return;
-    }
-
-    const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { phoneNumber }] } });
-    if (existing) {
-      res.status(400).json({ error: 'User with this email or phone already exists' });
-      return;
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const user = await prisma.user.create({
-      data: {
-        email,
-        password: hashedPassword,
-        fullName,
-        phoneNumber,
-        role: 'STUDENT'
-      }
-    });
-
-    const crypto = require('crypto');
-    const sessionId = 'web-' + crypto.randomUUID();
-
-    const device = await prisma.device.create({
-      data: {
-        deviceId: sessionId,
-        userId: user.id,
-        isActive: true
-      }
-    });
-
-    const token = jwt.sign(
-      { id: user.id, role: user.role, deviceId: device.deviceId },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.json({
-      message: 'Registration successful',
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        fullName: user.fullName
-      }
-    });
-  } catch (error) {
-    console.error('Web Register error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Utility to create first SuperAdmin (Temporary Endpoint)
-router.post('/setup-admin', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email, password } = req.body;
-    const existing = await prisma.user.findFirst({ where: { role: 'SUPERADMIN' } });
-    if (existing) {
-      res.status(400).json({ error: 'Superadmin already exists' });
-      return;
-    }
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const superadmin = await prisma.user.create({
-      data: { email, password: hashedPassword, role: 'SUPERADMIN' }
-    });
-    res.json({ message: 'SuperAdmin created successfully', id: superadmin.id });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to create SuperAdmin' });
-  }
-});
-
-// Send OTP via MSG91
-router.post('/send-otp', async (req: Request, res: Response): Promise<void> => {
-  try {
-    let { phoneNumber } = req.body;
-    if (!phoneNumber) {
-      res.status(400).json({ error: 'Phone number is required' });
-      return;
-    }
-    
-    // Format to 91XXXXXXXXXX
-    const cleanPhone = phoneNumber.replace(/\D/g, '');
-    const mobile = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
-
-    const authKey = process.env.MSG91_AUTH_KEY;
-    if (!authKey) {
-      console.error('MSG91_AUTH_KEY is missing from environment variables');
-      res.status(500).json({ error: 'Server misconfiguration' });
-      return;
-    }
-
-    // MSG91 OTP API
-    const url = `https://control.msg91.com/api/v5/otp?template_id=${process.env.MSG91_TEMPLATE_ID || 'dummy_template'}&mobile=${mobile}`;
-    
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'authkey': authKey,
-        'Content-Type': 'application/json'
-      }
-    });
-
-    const data = await response.json();
-    if (data.type === 'error') {
-      res.status(400).json({ error: data.message });
-      return;
-    }
-
-    res.json({ message: 'OTP sent successfully' });
-  } catch (error) {
-    console.error('Send OTP error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Verify OTP via MSG91
-router.post('/verify-otp', async (req: Request, res: Response): Promise<void> => {
-  try {
-    let { phoneNumber, otp, deviceId } = req.body;
-    if (!phoneNumber || !otp || !deviceId) {
-      res.status(400).json({ error: 'Phone number, OTP, and deviceId are required' });
-      return;
-    }
-
-    const cleanPhone = phoneNumber.replace(/\D/g, '');
-    const mobile = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
-
-    const authKey = process.env.MSG91_AUTH_KEY;
-    if (!authKey) {
-      console.error('MSG91_AUTH_KEY is missing');
-      res.status(500).json({ error: 'Server misconfiguration' });
-      return;
-    }
-
-    const url = `https://control.msg91.com/api/v5/otp/verify?authkey=${authKey}&otp=${otp}&mobile=${mobile}`;
-    console.log('Verify OTP URL:', url);
-    const msg91Res = await fetch(url, {
-      method: 'GET',
-      headers: { 'authkey': authKey }
-    });
-
-    const msg91Data = await msg91Res.json();
-    console.log('MSG91 verify response:', JSON.stringify(msg91Data));
-    if (msg91Data.type === 'error') {
-      res.status(400).json({ error: msg91Data.message || 'Invalid OTP' });
-      return;
-    }
-
-    // OTP verified, now login/register
-    const formattedPhone = '+' + mobile;
-    let user = await prisma.user.findUnique({ where: { phoneNumber: formattedPhone } });
-    
     if (!user) {
-      user = await prisma.user.create({ data: { phoneNumber: formattedPhone } });
-    }
-
-    if (user.isBlocked) {
-      res.status(403).json({ error: 'Account blocked.' });
+      res.json({ message: 'If an account with that email exists, we sent a password reset link.' });
       return;
     }
 
-    // Device logic
-    let device = await prisma.device.findUnique({ where: { deviceId } });
-    await prisma.device.updateMany({
-      where: { userId: user.id, id: { not: device?.id } },
-      data: { isActive: false }
-    });
+    const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '1h' });
+    const resetLink = `https://themarketablestore.com/login?token=${token}`;
 
-    if (!device) {
-      device = await prisma.device.create({
-        data: { deviceId, userId: user.id, isActive: true }
-      });
-    } else {
-      device = await prisma.device.update({
-        where: { id: device.id },
-        data: { isActive: true, lastActive: new Date(), userId: user.id }
-      });
+    const mailOptions = {
+      from: `"Marketable Support" <${process.env.EMAIL_USER || 'themarketablestore@gmail.com'}>`,
+      to: email,
+      subject: 'Password Reset Request',
+      html: `
+        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+          <h2 style="color: #0B1120;">Password Reset</h2>
+          <p>Hello ${user.fullName || 'User'},</p>
+          <p>You requested a password reset for your Marketable account. Click the button below to reset your password:</p>
+          <div style="text-align: center; margin: 30px 0;">
+            <a href="${resetLink}" style="background-color: #2563EB; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reset Password</a>
+          </div>
+          <p style="font-size: 14px; color: #666;">Or copy and paste this link into your browser:</p>
+          <p style="font-size: 12px; color: #666; word-break: break-all;">${resetLink}</p>
+          <p style="font-size: 14px; color: #999; margin-top: 30px;">This link is valid for 1 hour. If you didn't request this, you can safely ignore this email.</p>
+        </div>
+      `
+    };
+
+    const transporter = getTransporter();
+    await transporter.sendMail(mailOptions);
+    res.json({ message: 'If an account with that email exists, we sent a password reset link.' });
+  } catch (error: any) {
+    console.error('Forgot password error:', error);
+    const msg = error?.code === 'EAUTH'
+      ? 'Email service authentication failed. Invalid Gmail App Password.'
+      : (error?.message || 'Failed to process forgot password request');
+    res.status(500).json({ error: msg });
+  }
+});
+
+router.post('/reset-password', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { token, newPassword } = req.body;
+    if (!token || !newPassword) {
+      res.status(400).json({ error: 'Token and new password are required' });
+      return;
     }
 
-    const token = jwt.sign(
-      { id: user.id, deviceId: device.deviceId, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
+    if (!decoded.userId) {
+      res.status(400).json({ error: 'Invalid token' });
+      return;
+    }
 
-    res.json({
-      message: 'Login successful via OTP',
-      token,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        role: user.role
-      }
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: decoded.userId },
+      data: { password: hashedPassword }
     });
 
+    res.json({ message: 'Password reset successfully' });
   } catch (error) {
-    console.error('Verify OTP error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    console.error('Reset password error:', error);
+    res.status(400).json({ error: 'Invalid or expired token' });
   }
 });
 
 export default router;
+

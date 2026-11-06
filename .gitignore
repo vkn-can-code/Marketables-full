@@ -51,3 +51,6 @@ coverage/
 
 # === Ignore libs ===
 libs/
+*.tar.gz
+*.zip
+firebase-service-account.json

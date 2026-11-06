@@ -17,8 +17,11 @@ import {
   Crown,
   Menu,
   X,
-  Check
+  Check,
+  User,
+  AlertTriangle
 } from 'lucide-react';
+import Modal from '../../components/Modal';
 
 interface StudentLayoutProps {
   onLogout: () => void;
@@ -26,60 +29,59 @@ interface StudentLayoutProps {
 
 export default function StudentLayout({ onLogout }: StudentLayoutProps) {
   const location = useLocation();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const notificationRef = useRef<HTMLDivElement>(null);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [profileData, setProfileData] = useState<any>(null);
+
+  const [user, setUser] = useState(() => {
+    const userStr = localStorage.getItem('user');
+    return userStr ? JSON.parse(userStr) : null;
+  });
+
+  const handleOpenLogout = async () => {
+    setIsLogoutModalOpen(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/user/profile', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      setProfileData(data);
+    } catch (err) {
+      console.error('Failed to fetch profile for logout', err);
+    }
+  };
 
   useEffect(() => {
-    const fetchNotifications = async () => {
-      try {
-        const data = await studentApi.getNotifications();
-        setNotifications(data);
-      } catch (error) {
-        console.error('Failed to fetch notifications', error);
-      }
-    };
-    fetchNotifications();
-
     const handleClickOutside = (event: MouseEvent) => {
-      if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
-        setIsNotificationOpen(false);
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setIsProfileMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    
+    const handleStorageChange = () => {
+      const userStr = localStorage.getItem('user');
+      setUser(userStr ? JSON.parse(userStr) : null);
+    };
+    window.addEventListener('profileUpdated', handleStorageChange);
+    
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('profileUpdated', handleStorageChange);
+    };
   }, []);
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
-
-  const handleMarkRead = async (id: string) => {
-    try {
-      await studentApi.markNotificationRead(id);
-      setNotifications(notifications.map(n => n.id === id ? { ...n, isRead: true } : n));
-    } catch (error) {
-      console.error('Failed to mark read', error);
-    }
-  };
-
-  const handleMarkAllRead = async () => {
-    try {
-      await studentApi.markAllNotificationsRead();
-      setNotifications(notifications.map(n => ({ ...n, isRead: true })));
-    } catch (error) {
-      console.error('Failed to mark all read', error);
-    }
-  };
-
   const navItems = [
-    { icon: Home, label: 'Home', path: '/student/home' },
-    { icon: Box, label: 'Courses', path: '/student/courses' },
     { icon: LayoutDashboard, label: 'Dashboard', path: '/student/dashboard' },
+    { icon: Box, label: 'Courses', path: '/student/courses' },
+    { icon: User, label: 'Profile', path: '/student/profile' },
   ];
 
-  const userStr = localStorage.getItem('user');
-  const user = userStr ? JSON.parse(userStr) : null;
-  const fullName = user?.fullName || user?.email || 'Adithyan V D';
+  const rawFullName = user?.fullName || user?.email || 'Adithyan V D';
+  const fullName = rawFullName === 'User' ? 'Student' : rawFullName;
   const role = user?.role || 'Student';
 
   // Global Anti-Piracy Obfuscation for Student Portal (kept from original)
@@ -102,41 +104,35 @@ export default function StudentLayout({ onLogout }: StudentLayoutProps) {
     };
   }, []);
 
+  // Helper to compute initials (e.g., "Adwayth" -> "AD", "Adithyan V D" -> "AD")
+  const getInitials = (name: string) => {
+    if (!name) return 'ST';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return (name.slice(0, 2)).toUpperCase();
+  };
+
   return (
     <div className="flex h-screen bg-[#F8FAFC] font-sans overflow-hidden">
-      {/* Mobile Sidebar Overlay */}
-      {isMobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-[#0B1628]/40 backdrop-blur-sm z-40 md:hidden"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside className={`fixed md:relative w-64 h-full bg-white border-r border-gray-100 flex flex-col flex-shrink-0 z-50 transition-transform duration-300 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+      {/* Sidebar — always visible on desktop, hidden on mobile */}
+      <aside className={`${location.pathname.startsWith('/student/video') ? 'hidden' : 'hidden md:flex'} relative w-64 h-full bg-white border-r border-gray-100 flex-col flex-shrink-0 z-50 transition-transform duration-300`}>
         <div className="h-20 flex items-center px-6 border-b border-gray-100">
           <div className="flex items-center h-10 w-full cursor-pointer" onClick={() => window.location.href='/student/dashboard'}>
             <img src="/Marketable.png" alt="Marketable Logo" className="h-full w-auto object-contain" />
           </div>
-          <button 
-            className="md:hidden ml-auto text-gray-500 hover:text-gray-700"
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            <X size={24} />
-          </button>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto custom-scrollbar">
           {navItems.map((item) => {
-            // Because /student/courses is the main implemented path, we map to it if active
             const isActive = location.pathname.startsWith(item.path) || (item.label === 'Courses' && location.pathname.startsWith('/student/program'));
             
             return (
               <NavLink
                 key={item.path}
                 to={item.path}
-                onClick={() => setIsMobileMenuOpen(false)}
                 className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all ${
                   isActive 
                     ? 'bg-blue-50 text-blue-700' 
@@ -150,130 +146,197 @@ export default function StudentLayout({ onLogout }: StudentLayoutProps) {
           })}
           
           <button 
-            onClick={onLogout}
+            onClick={handleOpenLogout}
             className="flex items-center gap-3 px-4 py-3 mt-2 rounded-lg font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 w-full transition-all group"
           >
             <LogOut size={20} strokeWidth={2} className="text-gray-400 group-hover:text-red-500" />
             <span className="text-[14px]">Logout</span>
           </button>
         </nav>
-
-        {/* Promo Box */}
-        <div className="p-4 border-t border-gray-100 mt-auto">
-          <div className="bg-gradient-to-br from-blue-50 to-blue-100/50 rounded-xl p-4 text-center border border-blue-100">
-            <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center mx-auto mb-2 shadow-sm">
-              <Crown className="text-yellow-500" size={16} />
-            </div>
-            <h4 className="font-bold text-gray-900 mb-1 text-sm">Marketable Pro</h4>
-            <p className="text-[11px] text-gray-600 mb-3 leading-relaxed">
-              Unlock all programs & certificates.
-            </p>
-            <button className="w-full py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-colors">
-              Upgrade
-            </button>
-          </div>
-        </div>
       </aside>
 
+      {/* Mobile Bottom Navigation Bar - Clean Native App Style matching screenshots */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] safe-bottom">
+        <div className="flex items-center justify-around h-16 px-1">
+          {navItems.map((item) => {
+            const isActive = location.pathname.startsWith(item.path) || (item.label === 'Courses' && location.pathname.startsWith('/student/program'));
+            
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                className="flex flex-col items-center justify-center flex-1 h-full gap-1 pt-1"
+              >
+                <div className={`transition-colors duration-200 ${isActive ? 'text-blue-600' : 'text-slate-400'}`}>
+                  <item.icon size={22} strokeWidth={isActive ? 2.5 : 2} />
+                </div>
+                <span className={`text-[10px] transition-colors duration-200 ${isActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium'}`}>
+                  {item.label}
+                </span>
+              </NavLink>
+            );
+          })}
+
+          <button
+            onClick={handleOpenLogout}
+            className="flex flex-col items-center justify-center flex-1 h-full gap-1 pt-1 text-slate-500 hover:text-red-600 transition-colors"
+          >
+            <div className="text-slate-400 hover:text-red-500 transition-colors">
+              <LogOut size={22} strokeWidth={2} />
+            </div>
+            <span className="text-[10px] font-medium">Logout</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden pb-16 md:pb-0">
         {/* Top Header */}
-        <header className="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-8 flex-shrink-0 z-10">
-          <div className="flex items-center gap-4 w-full md:w-auto">
-            <button 
-              className="md:hidden text-gray-500 hover:text-gray-700 p-2 -ml-2"
-              onClick={() => setIsMobileMenuOpen(true)}
+        <header className={`h-14 sm:h-20 bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-8 flex-shrink-0 z-10 ${location.pathname.startsWith('/student/video') ? 'hidden' : ''}`}>
+          {/* Logo & Search */}
+          <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
+            {/* Brand Logo */}
+            <div 
+              className="flex items-center justify-center h-8 sm:h-9 cursor-pointer shrink-0"
+              onClick={() => window.location.href='/student/dashboard'}
             >
-              <Menu size={24} />
-            </button>
-            <div className="relative w-full md:w-96">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search for courses, modules, videos..." 
-              className="w-full pl-10 pr-16 py-2.5 bg-gray-50 border border-gray-100 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-blue-200 transition-all text-gray-700"
-            />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[10px] text-gray-400 font-medium">
-              <span className="px-1.5 py-0.5 border border-gray-200 rounded">Ctrl</span>
-              <span>/</span>
+              <img src="/Marketable.png" alt="Marketable Logo" className="h-7 sm:h-9 w-auto object-contain" />
+            </div>
+
+            {/* Search Input (hidden on mobile, visible on desktop) */}
+            <div className="relative flex-1 max-w-xs md:max-w-md hidden md:block ml-4">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              <input 
+                type="text" 
+                placeholder="Search for courses, modules, videos..." 
+                className="w-full pl-9 pr-14 py-2 bg-slate-50 border border-slate-200/80 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-blue-300 transition-all text-gray-700"
+              />
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5 text-[9px] text-gray-400 font-medium">
+                <span className="px-1 py-0.5 border border-gray-200 rounded bg-white leading-none">Ctrl</span>
+                <span>/</span>
+              </div>
             </div>
           </div>
-          </div>
 
-          <div className="flex items-center gap-6">
-            <div className="relative" ref={notificationRef}>
-              <button 
-                className="relative text-gray-400 hover:text-gray-600 transition-colors"
-                onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+          {/* Right Header: Notification Bell (hidden on mobile) + Avatar */}
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            <button className="hidden md:flex p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-50 transition-colors">
+              <Bell size={18} />
+            </button>
+
+            <div className="hidden md:block h-6 w-px bg-slate-200"></div>
+
+            <div className="relative" ref={profileMenuRef}>
+              <div 
+                className="flex items-center gap-2.5 cursor-pointer"
+                onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               >
-                <Bell size={22} />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
+                {/* Circular Avatar */}
+                <div className="w-9 h-9 rounded-full bg-[#0284c7] text-white font-bold text-xs flex items-center justify-center shadow-sm">
+                  {getInitials(fullName)}
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-sm font-bold text-[#111111]">{fullName}</p>
+                  <p className="text-[11px] text-gray-500 font-medium">{role}</p>
+                </div>
+              </div>
 
-              {isNotificationOpen && (
-                <div className="absolute right-0 mt-3 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 z-50 overflow-hidden flex flex-col max-h-[400px]">
-                  <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                    <h3 className="font-bold text-gray-900">Notifications</h3>
-                    {unreadCount > 0 && (
-                      <button 
-                        onClick={handleMarkAllRead}
-                        className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors flex items-center gap-1"
-                      >
-                        <Check size={14} /> Mark all read
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex-1 overflow-y-auto custom-scrollbar">
-                    {notifications.length === 0 ? (
-                      <div className="p-8 text-center text-gray-500 text-sm">
-                        No notifications yet.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-gray-50">
-                        {notifications.map(n => (
-                          <div 
-                            key={n.id} 
-                            onClick={() => !n.isRead && handleMarkRead(n.id)}
-                            className={`p-4 transition-colors cursor-pointer ${n.isRead ? 'bg-white opacity-70' : 'bg-blue-50/30 hover:bg-blue-50/50'}`}
-                          >
-                            <div className="flex items-start justify-between gap-2 mb-1">
-                              <h4 className={`text-sm font-semibold ${n.isRead ? 'text-gray-700' : 'text-gray-900'}`}>
-                                {n.title}
-                              </h4>
-                              {!n.isRead && <div className="w-2 h-2 rounded-full bg-blue-600 flex-shrink-0 mt-1.5" />}
-                            </div>
-                            <p className="text-xs text-gray-500 leading-relaxed mb-2">
-                              {n.message}
-                            </p>
-                            <span className="text-[10px] font-medium text-gray-400">
-                              {new Date(n.createdAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+              {isProfileMenuOpen && (
+                <div className="absolute right-0 mt-3 w-48 bg-white rounded-2xl shadow-xl border border-gray-100 z-50 overflow-hidden flex flex-col">
+                  <div className="py-2">
+                    <button 
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        window.location.href = '/student/profile';
+                      }}
+                      className="w-full text-left px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-3"
+                    >
+                      <User size={18} className="text-gray-400" />
+                      View Profile
+                    </button>
+                    <button 
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        handleOpenLogout();
+                      }}
+                      className="w-full text-left px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-3"
+                    >
+                      <LogOut size={18} className="text-red-400" />
+                      Logout
+                    </button>
                   </div>
                 </div>
               )}
             </div>
-
-            <div className="flex items-center gap-3 border-l border-gray-100 pl-6 cursor-pointer">
-              <img 
-                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(fullName)}&background=0D8ABC&color=fff`} 
-                alt="Profile" 
-                className="w-10 h-10 rounded-full shadow-sm"
-              />
-              <div className="hidden sm:block">
-                <p className="text-sm font-bold text-[#111111]">{fullName}</p>
-                <p className="text-[11px] text-gray-500 font-medium">{role}</p>
-              </div>
-            </div>
           </div>
         </header>
+
+        {/* Logout Modal */}
+        <Modal 
+          isOpen={isLogoutModalOpen} 
+          onClose={() => setIsLogoutModalOpen(false)} 
+          title="Confirm Logout"
+        >
+          <div className="space-y-6">
+            <div className="bg-red-50 p-4 rounded-xl border border-red-100 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-red-700">Are you sure you want to log out?</p>
+                <p className="text-xs text-red-600 mt-1">
+                  Logging back in will consume your daily and weekly login limits.
+                </p>
+              </div>
+            </div>
+
+            {profileData?.loginLimits && (
+              <div className="bg-gray-50 p-4 rounded-xl border border-gray-200">
+                <p className="text-sm font-bold text-gray-700 mb-3">Your Current Usage</p>
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-xs mb-1 font-medium">
+                      <span className="text-gray-500">Daily Logins</span>
+                      <span className="text-gray-700">{profileData.loginLimits.dailyLimit - profileData.loginLimits.dailyUsed} remaining</span>
+                    </div>
+                    <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full ${profileData.loginLimits.dailyLimit - profileData.loginLimits.dailyUsed === 0 ? 'bg-red-500' : 'bg-blue-500'}`} 
+                        style={{ width: `${(profileData.loginLimits.dailyUsed / profileData.loginLimits.dailyLimit) * 100}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-xs mb-1 font-medium">
+                      <span className="text-gray-500">Weekly Logins</span>
+                      <span className="text-gray-700">{profileData.loginLimits.weeklyLimit - profileData.loginLimits.weeklyUsed} remaining</span>
+                    </div>
+                    <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full ${profileData.loginLimits.weeklyLimit - profileData.loginLimits.weeklyUsed === 0 ? 'bg-red-500' : 'bg-blue-500'}`} 
+                        style={{ width: `${(profileData.loginLimits.weeklyUsed / profileData.loginLimits.weeklyLimit) * 100}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsLogoutModalOpen(false)}
+                className="flex-1 px-4 py-3 border border-gray-200 rounded-xl text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-all font-medium text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => { setIsLogoutModalOpen(false); onLogout(); }}
+                className="flex-1 px-4 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-all font-bold text-sm shadow-sm"
+              >
+                Yes, Log Out
+              </button>
+            </div>
+          </div>
+        </Modal>
 
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto">

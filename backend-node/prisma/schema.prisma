@@ -26,10 +26,18 @@ model User {
   role           Role           @default(STUDENT)
   isBlocked      Boolean        @default(false)
   isPremium      Boolean        @default(false)
+  isFaceEnrolled Boolean        @default(false)
+  faceSubjectId  String?
   premiumExpiry  DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   totalScreenTimeSec Int        @default(0)
+  
+  // Login Tracking
+  dailyLoginCount Int           @default(0)
+  weeklyLoginCount Int          @default(0)
+  lastLoginDate   DateTime?
+  lastLoginWeek   DateTime?
   
   // Relations
   devices        Device[]
@@ -38,6 +46,7 @@ model User {
   reactivationHistory  ReactivationHistory[]
   bookmarks      Bookmark[]
   dailyScreenTimes DailyScreenTime[]
+  deviceTransfers DeviceTransferLog[]
 }
 
 model Device {
@@ -48,6 +57,16 @@ model Device {
   user           User      @relation(fields: [userId], references: [id])
   lastActive     DateTime  @default(now())
   isActive       Boolean   @default(true) // For single-device lockout
+}
+
+model DeviceTransferLog {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  oldDeviceId    String?
+  newDeviceId    String?
+  transferredAt  DateTime @default(now())
+  reason         String?
 }
 
 model Program {

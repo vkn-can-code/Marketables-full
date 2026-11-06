@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Video, Users, LogOut, Tag, Bell, BookOpen, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Video, Users, LogOut, Tag, BookOpen, Menu, X, EyeOff } from 'lucide-react';
 
 interface AdminLayoutProps {
   onLogout: () => void;
@@ -14,14 +14,16 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
 
   const navItems = [
     { path: '/admin/overview', icon: LayoutDashboard, label: 'Overview', desc: 'Dashboard & Analytics' },
-    { path: '/admin/courses', icon: BookOpen, label: 'Courses', desc: 'Manage Browse Catalog' },
     { path: '/admin/content', icon: Video, label: 'Content', desc: 'Programs & Videos' },
+    { path: '/admin/hidden', icon: EyeOff, label: 'Hidden Videos', desc: 'Expired & Hidden Content' },
     { path: '/admin/users', icon: Users, label: 'Users', desc: 'User Management' },
-    { path: '/admin/pricing', icon: Tag, label: 'Pricing', desc: 'Plans & Billing' },
   ];
 
   const userStr = localStorage.getItem('user');
-  const user = userStr ? JSON.parse(userStr) : null;
+  let user = null;
+  if (userStr) {
+    try { user = JSON.parse(userStr); } catch (e) {}
+  }
   const initials = (user?.fullName || user?.email || 'A').charAt(0).toUpperCase();
 
   React.useEffect(() => {
@@ -48,7 +50,7 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
   return (
     <div className="flex h-screen bg-[#F0F2F5] overflow-hidden text-brand-secondary font-sans">
       {/* ============ DESKTOP SIDEBAR ============ */}
-      <div className="hidden lg:block relative z-[100] w-[104px] flex-shrink-0">
+      <div className={`hidden lg:block relative z-[100] flex-shrink-0 transition-all duration-300 ease-in-out ${isSidebarExpanded ? 'w-[280px]' : 'w-[104px]'}`}>
         <aside 
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
@@ -118,7 +120,7 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
         </aside>
       </div>
 
-      {/* ============ MOBILE HEADER ============ */}
+      {/* ============ MOBILE HEADER (No Hamburger) ============ */}
       <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b border-gray-100 flex items-center justify-between px-4 z-50">
         <div className="flex items-center gap-3">
           <div className="h-8">
@@ -128,73 +130,58 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
             <p className="text-[10px] text-gray-400 font-medium">{currentPage?.label || 'Admin'}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-gray-100 text-gray-600 transition-all"
-          >
-            {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+        <div className="flex items-center gap-3">
+          <button onClick={onLogout} className="text-red-500 bg-red-50 p-2 rounded-lg">
+            <LogOut size={18} />
           </button>
         </div>
       </div>
 
-      {/* ============ MOBILE MENU OVERLAY ============ */}
-      {isMobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 top-16 bg-white z-40 flex flex-col justify-between pb-8 overflow-y-auto">
-          <nav className="p-4 space-y-2 mt-2">
-            {navItems.map((item) => {
-              const isActive = location.pathname.startsWith(item.path);
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={`group flex items-center gap-3 px-4 py-4 rounded-xl transition-all duration-300 ${
-                    isActive 
-                      ? 'bg-[#2563EB] text-white shadow-md' 
-                      : 'text-gray-500 hover:bg-gray-50'
-                  }`}
-                >
-                  <item.icon className={`w-5 h-5 ${isActive ? 'text-white' : ''}`} />
-                  <span className="text-sm font-semibold">{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-          
-          <div className="p-4">
-             <button
-              onClick={() => { setIsMobileMenuOpen(false); onLogout(); }}
-              className="flex items-center justify-center gap-2 w-full px-4 py-3.5 rounded-xl text-red-500 bg-red-50 transition-all font-semibold text-sm"
-             >
-              <LogOut className="w-5 h-5" />
-              Sign Out
-             </button>
-          </div>
+      {/* ============ MOBILE BOTTOM NAVIGATION BAR ============ */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-gray-200 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] safe-bottom">
+        <div className="flex items-center justify-around h-16 px-2">
+          {navItems.map((item) => {
+            const isActive = location.pathname.startsWith(item.path);
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                className="flex flex-col items-center justify-center flex-1 h-full gap-1 pt-1"
+              >
+                <div className={`transition-colors duration-200 ${isActive ? 'text-blue-600' : 'text-gray-400'}`}>
+                  <item.icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+                </div>
+                <span className={`text-[10px] font-medium transition-colors duration-200 ${isActive ? 'text-blue-600' : 'text-gray-500'}`}>
+                  {item.label}
+                </span>
+              </NavLink>
+            );
+          })}
         </div>
-      )}
+      </nav>
 
       {/* ============ MAIN CONTENT ============ */}
-      <main className="flex-1 flex flex-col relative overflow-hidden lg:pt-0 pt-16">
-        {/* Desktop Top Header */}
-        <header className="hidden lg:flex h-20 items-center justify-between px-8 bg-white border-b border-gray-100 z-10 flex-shrink-0">
-          <div>
-            <h2 className="text-xl font-extrabold text-[#111111] leading-tight">{currentPage?.label || 'Dashboard'}</h2>
-            <p className="text-[13px] text-gray-400 font-medium">{currentPage?.desc || ''}</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <button className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gray-500 hover:bg-gray-100 transition-all relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
-            </button>
-            <div className="w-10 h-10 rounded-full bg-[#2563EB] flex items-center justify-center shadow-md cursor-pointer hover:shadow-lg transition-shadow">
-              <span className="text-white font-bold text-sm">{initials}</span>
+      <main className="flex-1 min-w-0 flex flex-col relative overflow-hidden lg:pt-0 pt-16 pb-16 lg:pb-0 transition-all duration-300 ease-in-out">
+        {/* Desktop Top Header (Floating Pill Island) */}
+        <div className="hidden lg:block px-6 lg:px-8 pt-4 pb-2 flex-shrink-0 z-20">
+          <header className="h-16 flex items-center justify-between px-6 lg:px-8 bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-sm shadow-slate-200/50 rounded-full transition-all">
+            <div>
+              <h2 className="text-base font-extrabold text-[#111111] leading-tight">{currentPage?.label || 'Dashboard'}</h2>
+              <p className="text-[12px] text-gray-400 font-medium leading-none mt-0.5">{currentPage?.desc || ''}</p>
             </div>
-          </div>
-        </header>
+            <div className="flex items-center gap-3">
+              <div 
+                title={user?.fullName || user?.email || 'Admin'}
+                className="w-10 h-10 rounded-full bg-[#2563EB] flex items-center justify-center shadow-md shadow-blue-500/20 cursor-pointer hover:shadow-lg transition-shadow"
+              >
+                <span className="text-white font-bold text-sm">{initials}</span>
+              </div>
+            </div>
+          </header>
+        </div>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-auto bg-[#F0F2F5] relative z-10">
+        <div className="flex-1 overflow-auto bg-[#F0F2F5] px-6 lg:px-8 pt-2 pb-10 relative z-10">
           <Outlet />
         </div>
       </main>

@@ -69,7 +69,7 @@ router.get('/analytics', async (req: AuthenticatedRequest, res: Response): Promi
 
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     
-    const monthlyScreenTimes = await prisma.dailyScreenTime.findMany({
+    const monthlyScreenTimes = await (prisma as any).dailyScreenTime.findMany({
       where: {
         userId,
         date: { gte: startOfMonth }
@@ -77,7 +77,7 @@ router.get('/analytics', async (req: AuthenticatedRequest, res: Response): Promi
       select: { timeSec: true }
     });
     
-    const monthlyScreenTimeSec = monthlyScreenTimes.reduce((acc, curr) => acc + curr.timeSec, 0);
+    const monthlyScreenTimeSec = monthlyScreenTimes.reduce((acc: number, curr: any) => acc + curr.timeSec, 0);
 
     res.json({
       totalScreenTimeSec: user.totalScreenTimeSec,
@@ -129,7 +129,7 @@ router.post('/screentime', async (req: AuthenticatedRequest, res: Response): Pro
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0); // Truncate to start of day UTC
 
-    await prisma.dailyScreenTime.upsert({
+    await (prisma as any).dailyScreenTime.upsert({
       where: {
         userId_date: {
           userId,
@@ -159,13 +159,47 @@ router.get('/profile', async (req: AuthenticatedRequest, res: Response): Promise
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
-      select: { fullName: true, email: true, phoneNumber: true, isPremium: true }
+      select: { fullName: true, email: true, phoneNumber: true, isPremium: true, dailyLoginCount: true, weeklyLoginCount: true, lastLoginDate: true, lastLoginWeek: true, role: true }
     });
     if (!user) {
       res.status(404).json({ error: 'User not found' });
       return;
     }
-    res.json(user);
+    
+    // Check if user has any active subscriptions
+    const activeSub = await prisma.programSubscription.findFirst({
+      where: {
+        userId: req.user!.id,
+        status: 'ACTIVE',
+        endDate: { gte: new Date() }
+      }
+    });
+
+    // Compute current login limits usage
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const currentWeekStart = new Date(todayStart);
+    currentWeekStart.setDate(currentWeekStart.getDate() - currentWeekStart.getDay());
+    
+    let dailyUsed = (user as any).dailyLoginCount || 0;
+    let weeklyUsed = (user as any).weeklyLoginCount || 0;
+    
+    if (!(user as any).lastLoginDate || (user as any).lastLoginDate < todayStart) dailyUsed = 0;
+    if (!(user as any).lastLoginWeek || (user as any).lastLoginWeek < currentWeekStart) weeklyUsed = 0;
+
+    const isAdmin = user.role === 'ADMIN' || user.role === 'SUPERADMIN';
+    const loginLimits = {
+      dailyLimit: 3,
+      weeklyLimit: 5,
+      dailyUsed: isAdmin ? 0 : dailyUsed,
+      weeklyUsed: isAdmin ? 0 : weeklyUsed,
+    };
+
+    res.json({
+      ...user,
+      isPremium: user.isPremium || activeSub !== null,
+      loginLimits
+    });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch profile' });
   }
@@ -178,7 +212,11 @@ router.put('/profile', async (req: AuthenticatedRequest, res: Response): Promise
     const { fullName, email, phoneNumber } = req.body;
     const user = await prisma.user.update({
       where: { id: req.user!.id },
-      data: { fullName, email, phoneNumber }
+      data: { 
+        fullName, 
+        email: email === '' ? null : email, 
+        phoneNumber: phoneNumber === '' ? null : phoneNumber 
+      }
     });
     res.json({ success: true, user: { fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber } });
   } catch (error) {

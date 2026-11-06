@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Award, Users } from 'lucide-react';
+import { ArrowLeft, BookOpen, Award, Users, Camera } from 'lucide-react';
+import { FaceScanner } from '../components/FaceScanner';
 
 interface RegisterProps {
   onLogin: (role: 'admin' | 'faculty' | 'student') => void;
@@ -14,7 +15,20 @@ export default function Register({ onLogin }: RegisterProps) {
   const [step, setStep] = useState<'details' | 'otp'>('details');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  
+  // Face Enrollment State
+  const [needsEnrollment, setNeedsEnrollment] = useState(false);
+  const [tempUserToken, setTempUserToken] = useState<string | null>(null);
+
   const navigate = useNavigate();
+
+  const finalizeLogin = (token: string, user: any) => {
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+    const roleStr = user?.role?.toLowerCase();
+    const parsedRole = roleStr === 'student' ? 'student' : (roleStr === 'admin' || roleStr === 'superadmin' ? 'admin' : 'student');
+    onLogin(parsedRole as 'admin' | 'faculty' | 'student');
+  };
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,18 +100,69 @@ export default function Register({ onLogin }: RegisterProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Registration failed');
 
-      const roleStr = data.user.role?.toLowerCase();
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      if (!data.user.isFaceEnrolled) {
+        setTempUserToken(data.token);
+        setNeedsEnrollment(true);
+        setIsLoading(false);
+        return;
+      }
 
-      const parsedRole = roleStr === 'student' ? 'student' : (roleStr === 'admin' || roleStr === 'superadmin' ? 'admin' : 'student');
-      onLogin(parsedRole as 'admin' | 'faculty' | 'student');
+      finalizeLogin(data.token, data.user);
+    } catch (err: any) {
+      setError(err.message);
+      setIsLoading(false);
+    }
+  };
+
+  const handleFaceEnroll = async (images: string[]) => {
+    setIsLoading(true);
+    setError('');
+    try {
+      for (let i = 0; i < images.length; i++) {
+        let blob: Blob;
+        try {
+          const resBlob = await fetch(images[i]);
+          blob = await resBlob.blob();
+        } catch { continue; }
+
+        const formData = new FormData();
+        formData.append('image', blob, `face_${i}.jpg`);
+        const res = await fetch('/api/auth/face/enroll', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${tempUserToken}` },
+          body: formData
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          if (i === 0) throw new Error(data.error || 'Face enrollment failed');
+        }
+      }
+
+      const userRes = await fetch('/api/auth/validate-session', {
+          headers: { 'Authorization': `Bearer ${tempUserToken}` }
+      });
+      const userData = await userRes.json();
+      finalizeLogin(tempUserToken as string, userData.user);
     } catch (err: any) {
       setError(err.message);
     } finally {
       setIsLoading(false);
     }
   };
+
+  if (needsEnrollment) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="max-w-md w-full bg-white p-8 rounded-xl shadow-lg text-center">
+          <Camera className="w-16 h-16 text-blue-600 mx-auto mb-4" />
+          <h2 className="text-2xl font-bold mb-2">Face Registration Required</h2>
+          <p className="text-gray-600 mb-6">For your security, please register your face to complete the account creation.</p>
+          <FaceScanner onCapture={handleFaceEnroll} isLoading={isLoading} buttonText="Register Face" mode="enroll" />
+          {error && <div className="mt-4 p-3 bg-red-100 text-red-700 rounded-lg">{error}</div>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-white font-sans text-gray-900 overflow-hidden">
@@ -150,114 +215,101 @@ export default function Register({ onLogin }: RegisterProps) {
                 <div>
                   <label className="block text-sm font-bold text-gray-700 mb-2">Phone Number</label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                      <span className="text-gray-500 font-bold">+91</span>
-                    </div>
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-semibold text-lg">+91</span>
                     <input
                       type="tel"
-                      placeholder="98765 43210"
+                      placeholder="9999999999"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
-                      className="w-full pl-14 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none transition-all font-semibold text-gray-900 placeholder-gray-400 text-lg"
+                      className="w-full pl-16 pr-4 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none transition-all font-semibold text-gray-900 placeholder-gray-400 text-lg tracking-wide"
                     />
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-2">Enter OTP</label>
-                <input
-                  type="text"
-                  placeholder="Enter 4-6 digit OTP"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  className="w-full px-4 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none transition-all font-semibold text-gray-900 placeholder-gray-400 text-lg text-center tracking-widest"
-                />
-                <button type="button" onClick={() => setStep('details')} className="mt-2 text-sm text-blue-600 font-semibold hover:underline">
-                  Edit Details
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-xl transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-xl shadow-blue-600/20 disabled:opacity-50 mt-4 text-lg"
+                >
+                  {isLoading ? 'Sending OTP...' : 'Continue'}
                 </button>
               </div>
+            ) : (
+              <div className="space-y-6">
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 mb-2">Enter Verification Code</label>
+                  <p className="text-sm text-gray-500 mb-4 font-medium">We sent a code to <span className="text-gray-900 font-bold">+91 {phoneNumber}</span></p>
+                  <input
+                    type="text"
+                    placeholder="• • • •"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    className="w-full px-4 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none transition-all font-bold text-center text-gray-900 text-2xl tracking-widest placeholder-gray-300"
+                  />
+                </div>
+                <div className="flex gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setStep('details')}
+                    className="flex-1 bg-white border-2 border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50 font-bold py-4 px-6 rounded-xl transition-all"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="flex-[2] bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-6 rounded-xl transition-all shadow-xl shadow-blue-600/20 disabled:opacity-50"
+                  >
+                    {isLoading ? 'Verifying...' : 'Create Account'}
+                  </button>
+                </div>
+              </div>
             )}
-            
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-4 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 focus:ring-4 focus:ring-blue-600/50 transition-all disabled:opacity-70 flex justify-center items-center gap-2"
-            >
-              {isLoading ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  {step === 'details' ? 'Sending OTP...' : 'Verifying...'}
-                </>
-              ) : (
-                step === 'details' ? 'Send OTP' : 'Verify & Register'
-              )}
-            </button>
           </form>
 
-          <div className="mt-6 text-center">
-            <p className="text-sm text-gray-600 font-medium">
-              Already have an account?{' '}
-              <button 
-                type="button"
-                onClick={() => navigate('/login')}
-                className="text-blue-600 font-bold hover:underline transition-all"
-              >
-                Sign In Here
-              </button>
-            </p>
-          </div>
+          <p className="mt-8 text-center text-sm font-medium text-gray-500">
+            Already have an account?{' '}
+            <button onClick={() => navigate('/login')} className="text-blue-600 hover:text-blue-700 font-bold hover:underline">
+              Sign in
+            </button>
+          </p>
         </div>
       </div>
 
-      <div className="hidden lg:flex w-1/2 bg-[#0B1120] relative items-center justify-center p-12 overflow-hidden">
-        <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-bl from-blue-900/40 via-transparent to-transparent"></div>
-        <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-blue-600/30 rounded-full blur-[100px]"></div>
-        <div className="absolute top-1/4 right-1/4 w-64 h-64 bg-indigo-600/20 rounded-full blur-[80px]"></div>
-        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '32px 32px' }}></div>
+      <div className="hidden lg:flex w-1/2 bg-blue-600 relative flex-col justify-between p-12">
+        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&q=80')] bg-cover bg-center opacity-20 mix-blend-overlay"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-600/90 to-indigo-900/90"></div>
+        
+        <div className="relative z-10 text-white/80 font-medium">
+          Powered by Mentur
+        </div>
 
-        <div className="relative z-10 max-w-lg text-white">
-          <div className="mb-10">
-            <span className="px-3 py-1 bg-blue-600/20 text-blue-400 text-xs font-bold rounded-full uppercase tracking-wider mb-6 inline-block">Marketable Academy</span>
-            <h2 className="text-4xl lg:text-5xl font-black leading-tight mb-6">Master the skills that matter.</h2>
-            <p className="text-gray-400 text-lg font-medium leading-relaxed mb-10">
-              Access world-class curriculum, structured monthly programs, and earn your certificate of completion.
-            </p>
-          </div>
+        <div className="relative z-10 text-white">
+          <h2 className="text-5xl font-extrabold mb-6 leading-tight">Join thousands of successful traders.</h2>
+          <p className="text-blue-100 text-xl font-medium mb-12 max-w-lg leading-relaxed">
+            Get access to premium courses, live market analysis, and a community of expert traders.
+          </p>
 
           <div className="space-y-6">
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-1">
-              <div className="w-12 h-12 rounded-xl bg-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-                <BookOpen className="w-6 h-6" />
+            {[
+              { icon: BookOpen, title: 'Expert-Led Courses', desc: 'Learn from seasoned market professionals' },
+              { icon: Award, title: 'Verified Certification', desc: 'Earn certificates upon completion' },
+              { icon: Users, title: 'Live Community', desc: 'Trade alongside experienced mentors' }
+            ].map((feature, i) => (
+              <div key={i} className="flex items-center gap-6 bg-white/10 p-5 rounded-2xl backdrop-blur-sm border border-white/10 hover:bg-white/20 transition-colors">
+                <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center shrink-0 shadow-inner">
+                  <feature.icon className="w-7 h-7 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg text-white mb-1">{feature.title}</h3>
+                  <p className="text-blue-100 font-medium text-sm">{feature.desc}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-white mb-1">Structured Curriculum</h3>
-                <p className="text-sm text-gray-400">Step-by-step video modules designed for mastery.</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-1">
-              <div className="w-12 h-12 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-                <Award className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white mb-1">Verifiable Certificates</h3>
-                <p className="text-sm text-gray-400">Earn recognized credentials upon completion.</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm transition-transform hover:-translate-y-1">
-              <div className="w-12 h-12 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
-                <Users className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white mb-1">Elite Community</h3>
-                <p className="text-sm text-gray-400">Join thousands of ambitious learners globally.</p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>
+
     </div>
   );
 }

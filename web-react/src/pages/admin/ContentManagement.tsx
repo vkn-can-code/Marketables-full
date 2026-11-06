@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Folder, Trash2, Edit2, PlayCircle, Video, FileVideo, PlusCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Plus, Folder, Trash2, Edit2, PlayCircle, Video, FileVideo, PlusCircle, Clock, EyeOff } from 'lucide-react';
 import { adminApi, studentApi } from '../../services/api';
 import Modal from '../../components/Modal';
 import ModuleTree from '../../components/ModuleTree';
 import { Toast, ThemedAlert } from '../../utils/alert';
 import ReactPlayer from 'react-player';
+import * as tus from 'tus-js-client';
 const Player = ReactPlayer as any;
 
 export default function ContentManagement() {
@@ -13,6 +15,12 @@ export default function ContentManagement() {
   // Course State
   const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
   const [newCourseTitle, setNewCourseTitle] = useState('');
+  const [newCourseDuration, setNewCourseDuration] = useState<number>(30);
+
+  const [isEditCourseModalOpen, setIsEditCourseModalOpen] = useState(false);
+  const [editCourseId, setEditCourseId] = useState('');
+  const [editCourseTitle, setEditCourseTitle] = useState('');
+  const [editCourseDuration, setEditCourseDuration] = useState<number>(30);
   
   // Module State
   const [isModuleModalOpen, setIsModuleModalOpen] = useState(false);
@@ -63,15 +71,60 @@ export default function ContentManagement() {
         title: newCourseTitle, 
         description: 'Program Description',
         monthName: currentMonth,
-        year: currentYear
+        year: currentYear,
+        accessDays: Number(newCourseDuration) || 30
       });
       setIsCourseModalOpen(false);
       setNewCourseTitle('');
+      setNewCourseDuration(30);
       fetchContent();
+      Toast.fire({ icon: 'success', title: 'Course created successfully' });
     } catch (e) {
       Toast.fire({ icon: 'error', title: "Error creating course" });
     }
   };
+
+  const handleOpenEditCourse = (course: any) => {
+    setEditCourseId(course.id);
+    setEditCourseTitle(course.title || '');
+    setEditCourseDuration(course.accessDays || 30);
+    setIsEditCourseModalOpen(true);
+  };
+
+  const handleEditCourseSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editCourseTitle.trim() || !editCourseId) return;
+    try {
+      await adminApi.editProgram(editCourseId, {
+        title: editCourseTitle,
+        accessDays: Number(editCourseDuration) || 30
+      });
+      setIsEditCourseModalOpen(false);
+      fetchContent();
+      Toast.fire({ icon: 'success', title: 'Course updated successfully' });
+    } catch (e) {
+      Toast.fire({ icon: 'error', title: 'Failed to update course' });
+    }
+  };
+
+  const countCourseHidden = (course: any) => {
+    if (!course.modules) return 0;
+    const countVideos = (modules: any[]): number => {
+      let count = 0;
+      for (const m of modules) {
+        if (m.videos) {
+          count += m.videos.filter((v: any) => v.isExpired || v.isPublished === false).length;
+        }
+        if (m.children && m.children.length > 0) {
+          count += countVideos(m.children);
+        }
+      }
+      return count;
+    };
+    return countVideos(course.modules);
+  };
+
+  const totalHiddenVideos = courses.reduce((acc, c) => acc + countCourseHidden(c), 0);
 
   const handleCreateModule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,46 +176,74 @@ export default function ContentManagement() {
       setUploadProgress(0);
 
       // 1. Get Direct Upload URL from our backend
-      const uploadData = await adminApi.getCloudflareUploadUrl();
-      const { uploadURL, uid } = uploadData;
+      const uploadData = await adminApi.getCloudflareUploadUrl(videoTitle);
+      const { uploadURL, uid, bunnyParams } = uploadData;
 
-      // 2. Upload file to Cloudflare
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', uploadURL, true);
-        
-        // Cloudflare requires uploading as FormData if direct upload, wait actually it's a multipart form data
-        // https://developers.cloudflare.com/stream/uploading-videos/direct-creator-uploads/
-        // Actually, TUS is recommended but direct upload can take multipart form data
-        const formData = new FormData();
-        formData.append('file', videoFile);
+      if (bunnyParams) {
+        // Bunny.net TUS Upload
+        await new Promise<void>((resolve, reject) => {
+          const upload = new tus.Upload(videoFile, {
+            endpoint: uploadURL,
+            retryDelays: [0, 3000, 5000, 10000, 20000],
+            headers: {
+              AuthorizationSignature: bunnyParams.signature,
+              AuthorizationExpire: bunnyParams.expirationTime.toString(),
+              VideoId: bunnyParams.videoId,
+              LibraryId: bunnyParams.libraryId,
+            },
+            metadata: {
+              filename: videoFile.name,
+              filetype: videoFile.type
+            },
+            onError: (error) => {
+              console.error('TUS upload failed:', error);
+              reject(error);
+            },
+            onProgress: (bytesUploaded, bytesTotal) => {
+              const percentage = Math.round((bytesUploaded / bytesTotal) * 100);
+              setUploadProgress(percentage);
+            },
+            onSuccess: () => {
+              resolve();
+            }
+          });
+          upload.start();
+        });
+      } else {
+        // Fallback for any legacy Cloudflare setup
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', uploadURL, true);
+          
+          const formData = new FormData();
+          formData.append('file', videoFile);
 
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percentComplete = Math.round((event.loaded / event.total) * 100);
-            setUploadProgress(percentComplete);
-          }
-        };
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const percentComplete = Math.round((event.loaded / event.total) * 100);
+              setUploadProgress(percentComplete);
+            }
+          };
 
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve();
-          } else {
-            reject(new Error('Cloudflare upload failed: ' + xhr.responseText));
-          }
-        };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(new Error('Upload failed: ' + xhr.responseText));
+            }
+          };
 
-        xhr.onerror = () => reject(new Error('Network error during upload'));
-        
-        xhr.send(formData);
-      });
+          xhr.onerror = () => reject(new Error('Network error during upload'));
+          
+          xhr.send(formData);
+        });
+      }
 
       // 3. Create video record in our database
       await adminApi.createVideo({
         title: videoTitle,
-        videoType: 'CLOUDFLARE',
-        videoUrlOrId: uid, // Use Cloudflare UID
-        orderIndex: 0,
+        videoType: bunnyParams ? 'BUNNY' : 'CLOUDFLARE',
+        videoUrlOrId: uid,
         isFree,
         moduleId: selectedModuleId,
         scheduledDate: new Date(scheduledDate).toISOString(),
@@ -226,7 +307,7 @@ export default function ContentManagement() {
 
     if (result.isConfirmed) {
       try {
-        await adminApi.deleteCourse(id);
+        await adminApi.deleteProgram(id);
         Toast.fire({ icon: 'success', title: 'Course deleted successfully' });
         fetchContent();
       } catch (e) {
@@ -289,20 +370,54 @@ export default function ContentManagement() {
     }
   };
 
+  const handleReorderVideos = (moduleId: string, newVideos: any[]) => {
+    setCourses(prevCourses => {
+      const updateMod = (mods: any[]): any[] => {
+        return mods.map(m => {
+          if (m.id === moduleId) {
+            return { ...m, videos: newVideos };
+          }
+          if (m.children && m.children.length > 0) {
+            return { ...m, children: updateMod(m.children) };
+          }
+          return m;
+        });
+      };
+      return prevCourses.map(c => ({
+        ...c,
+        modules: updateMod(c.modules || [])
+      }));
+    });
+  };
+
   return (
     <div className="max-w-7xl mx-auto space-y-8">
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-[#111111] mb-1">Content Management</h1>
-          <p className="text-[14px] text-gray-500 font-medium">Upload video files, organize tracks, and set prerequisites.</p>
+          <p className="text-[14px] text-gray-500 font-medium">Upload video files, organize tracks, set dynamic duration validity, and manage content.</p>
         </div>
-        <button 
-          onClick={() => setIsCourseModalOpen(true)}
-          className="flex items-center gap-2 px-6 py-2.5 bg-[#E2F835] text-[#111111] font-bold rounded-xl hover:bg-[#d4e92b] transition-colors shadow-sm"
-        >
-          <Plus className="w-5 h-5" />
-          New Course
-        </button>
+        <div className="flex items-center gap-3">
+          <Link 
+            to="/admin/hidden"
+            className="flex items-center gap-2 px-5 py-2.5 bg-white border border-gray-200 text-gray-700 hover:text-gray-900 hover:border-gray-300 font-bold rounded-xl transition-all shadow-sm group"
+          >
+            <EyeOff className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
+            <span>Hidden Section</span>
+            {totalHiddenVideos > 0 && (
+              <span className="px-2 py-0.5 text-xs font-extrabold bg-amber-500 text-white rounded-full">
+                {totalHiddenVideos}
+              </span>
+            )}
+          </Link>
+          <button 
+            onClick={() => setIsCourseModalOpen(true)}
+            className="flex items-center gap-2 px-6 py-2.5 bg-[#E2F835] text-[#111111] font-bold rounded-xl hover:bg-[#d4e92b] transition-colors shadow-sm"
+          >
+            <Plus className="w-5 h-5" />
+            New Course
+          </button>
+        </div>
       </div>
 
       <div className="space-y-4">
@@ -325,22 +440,38 @@ export default function ContentManagement() {
                   <Folder className="w-6 h-6 relative z-10" />
                 </div>
                 <div>
-                  <h3 className={`text-[16px] font-bold transition-colors ${expandedCourseId === course.id ? 'text-[#111111]' : 'text-[#111111]'}`}>{course.title}</h3>
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h3 className="text-[16px] font-bold text-[#111111]">{course.title}</h3>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">
+                      <Clock className="w-3 h-3 text-blue-500" />
+                      {course.accessDays || 30} Days Validity
+                    </span>
+                    {countCourseHidden(course) > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/60">
+                        <EyeOff className="w-3 h-3 text-amber-500" />
+                        {countCourseHidden(course)} Hidden
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[13px] font-medium text-gray-500 mt-0.5">{course.modules.length} Modules</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 z-10" onClick={(e) => e.stopPropagation()}>
                 <button 
-                  onClick={(e) => { e.stopPropagation(); /* Edit Course */ }}
-                  className="p-2 text-gray-300 hover:text-blue-500 rounded-lg transition-colors"
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); handleOpenEditCourse(course); }}
+                  className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                  title="Edit Course & Duration"
                 >
-                  <Edit2 className="w-[18px] h-[18px]" />
+                  <Edit2 className="w-[18px] h-[18px] pointer-events-none" />
                 </button>
                 <button 
+                  type="button"
                   onClick={(e) => { e.stopPropagation(); handleDeleteCourse(course.id); }}
-                  className="p-2 text-gray-300 hover:text-red-500 rounded-lg transition-colors"
+                  className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                  title="Delete Course"
                 >
-                  <Trash2 className="w-[18px] h-[18px]" />
+                  <Trash2 className="w-[18px] h-[18px] pointer-events-none" />
                 </button>
               </div>
             </div>
@@ -376,6 +507,7 @@ export default function ContentManagement() {
                         onDeleteModule={handleDeleteModule}
                         onDeleteVideo={handleDeleteVideo}
                         onWatchVideo={handleWatchVideo}
+                        onReorderVideos={handleReorderVideos}
                         onEditModule={(id, currentTitle) => {
                           setEditModuleId(id);
                           setEditModuleTitle(currentTitle);
@@ -406,9 +538,62 @@ export default function ContentManagement() {
               placeholder="e.g. Technical Analysis Masterclass"
             />
           </div>
+          <div>
+            <label className="block text-sm font-bold text-brand-secondary mb-1">Duration / Validity (in days)</label>
+            <p className="text-xs text-gray-400 mb-2">Videos in this course will be automatically hidden from students after this duration.</p>
+            <div className="relative">
+              <input
+                type="number"
+                min="1"
+                required
+                value={newCourseDuration}
+                onChange={(e) => setNewCourseDuration(Math.max(1, parseInt(e.target.value) || 1))}
+                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-brand-secondary placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-brand-primary/10 focus:border-brand-primary transition-all shadow-sm hover:border-gray-300"
+                placeholder="30"
+              />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 uppercase tracking-wider">Days</span>
+            </div>
+          </div>
           <div className="flex gap-3 pt-4">
             <button type="button" onClick={() => setIsCourseModalOpen(false)} className="flex-1 px-4 py-3 border border-gray-200 rounded-xl text-brand-secondary bg-white hover:bg-gray-50 transition-all font-bold shadow-sm">Cancel</button>
             <button type="submit" className="flex-1 px-4 py-3 bg-brand-primary hover:bg-brand-secondary text-white rounded-xl shadow-md shadow-brand-primary/30 hover:shadow-lg hover:shadow-brand-primary/40 transition-all font-bold">Create Course</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Course Modal */}
+      <Modal isOpen={isEditCourseModalOpen} onClose={() => setIsEditCourseModalOpen(false)} title="Edit Course & Duration">
+        <form onSubmit={handleEditCourseSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-bold text-brand-secondary mb-2">Course Title</label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={editCourseTitle}
+              onChange={(e) => setEditCourseTitle(e.target.value)}
+              className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-brand-secondary placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-brand-primary/10 focus:border-brand-primary transition-all shadow-sm hover:border-gray-300"
+              placeholder="e.g. Technical Analysis Masterclass"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-bold text-brand-secondary mb-1">Duration / Validity (in days)</label>
+            <p className="text-xs text-gray-400 mb-2">Videos in this course will be automatically hidden from students after this duration.</p>
+            <div className="relative">
+              <input
+                type="number"
+                min="1"
+                required
+                value={editCourseDuration}
+                onChange={(e) => setEditCourseDuration(Math.max(1, parseInt(e.target.value) || 1))}
+                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl text-brand-secondary placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-brand-primary/10 focus:border-brand-primary transition-all shadow-sm hover:border-gray-300"
+              />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 uppercase tracking-wider">Days</span>
+            </div>
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button type="button" onClick={() => setIsEditCourseModalOpen(false)} className="flex-1 px-4 py-3 border border-gray-200 rounded-xl text-brand-secondary bg-white hover:bg-gray-50 transition-all font-bold shadow-sm">Cancel</button>
+            <button type="submit" className="flex-1 px-4 py-3 bg-brand-primary hover:bg-brand-secondary text-white rounded-xl shadow-md shadow-brand-primary/30 hover:shadow-lg hover:shadow-brand-primary/40 transition-all font-bold">Save Changes</button>
           </div>
         </form>
       </Modal>
@@ -522,11 +707,13 @@ export default function ContentManagement() {
 
       {/* Watch Video Modal */}
       <Modal isOpen={isWatchModalOpen} onClose={() => setIsWatchModalOpen(false)} title={`Watching: ${watchTitle}`}>
-        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden shadow-inner">
+        <div className="aspect-video w-full bg-black rounded-xl overflow-hidden shadow-inner relative">
           {watchStreamUrl ? (
-            watchStreamUrl.includes('videodelivery.net') ? (
+            watchStreamUrl.includes('videodelivery.net') || watchStreamUrl.includes('mediadelivery.net') || watchStreamUrl.includes('b-cdn.net') ? (
               <iframe
-                src={watchStreamUrl}
+                src={watchStreamUrl.includes('b-cdn.net') && watchStreamUrl.includes('.m3u8') 
+                  ? `https://iframe.mediadelivery.net/embed/768249/${watchStreamUrl.split('/')[3]}?autoplay=true` 
+                  : watchStreamUrl}
                 style={{ border: 'none', position: 'absolute', top: 0, left: 0, height: '100%', width: '100%' }}
                 allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
                 allowFullScreen={true}
