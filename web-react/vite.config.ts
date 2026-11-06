@@ -8,7 +8,7 @@ export default defineConfig({
     sourcemap: true
   },
   server: {
-    port: process.env.PORT ? parseInt(process.env.PORT) : 5173,
+    port: 6667,
     allowedHosts: ['localhost'],
     proxy: {
       '/api': {
