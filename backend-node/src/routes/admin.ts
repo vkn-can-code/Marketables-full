@@ -701,18 +701,101 @@ router.put('/modules/:id/reorder-videos', facultyOrAdmin, async (req: Request, r
 // USER MANAGEMENT API
 // ==========================================
 
-// Get all users
+// Get users with optional Pagination, Search, and Role filtering
 router.get('/users', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
   try {
-    const users = await prisma.user.findMany({
+    const { page, limit, search, role } = req.query;
+
+    const where: any = {};
+
+    if (role) {
+      if (role === 'ADMIN') {
+        where.role = { in: ['ADMIN', 'SUPERADMIN'] };
+      } else if (role === 'STUDENT') {
+        where.role = 'STUDENT';
+      } else {
+        where.role = role as any;
+      }
+    }
+
+    if (search && typeof search === 'string' && search.trim() !== '') {
+      const q = search.trim();
+      where.OR = [
+        { email: { contains: q, mode: 'insensitive' } },
+        { phoneNumber: { contains: q } },
+        { fullName: { contains: q, mode: 'insensitive' } },
+        { id: { contains: q } }
+      ];
+    }
+
+    // Backward compatibility: If page is not specified, return unpaginated array
+    if (!page) {
+      const users = await prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: { 
+          devices: true,
+          programSubscriptions: { include: { program: true } }
+        }
+      });
+      res.json(users);
+      return;
+    }
+
+    const pageNum = Math.max(1, parseInt(page as string) || 1);
+    const take = Math.max(1, Math.min(100, parseInt(limit as string) || 10));
+    const skip = (pageNum - 1) * take;
+
+    const [total, users] = await Promise.all([
+      prisma.user.count({ where }),
+      prisma.user.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
+        include: { 
+          devices: true,
+          programSubscriptions: { include: { program: true } }
+        }
+      })
+    ]);
+
+    const totalPages = Math.ceil(total / take) || 1;
+
+    res.json({
+      users,
+      pagination: {
+        total,
+        page: pageNum,
+        limit: take,
+        totalPages,
+        hasPrev: pageNum > 1,
+        hasNext: pageNum < totalPages
+      }
+    });
+  } catch (error) {
+    console.error('Failed to fetch users:', error);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+// Get single user by ID
+router.get('/users/:id', facultyOrAdmin, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.params.id as string },
       include: { 
         devices: true,
         programSubscriptions: { include: { program: true } }
       }
     });
-    res.json(users);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    res.json(user);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch users' });
+    res.status(500).json({ error: 'Failed to fetch user' });
   }
 });
 

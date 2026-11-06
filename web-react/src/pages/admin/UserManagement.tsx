@@ -1,13 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { Search, ShieldAlert, CheckCircle2, Edit2, Ban, ShieldCheck, UserPlus, Trash2, Mail, GraduationCap, Users, Scan, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { 
+  Search, ShieldAlert, CheckCircle2, Edit2, Ban, ShieldCheck, UserPlus, 
+  Trash2, Mail, GraduationCap, Users, Scan, RefreshCw, 
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2 
+} from 'lucide-react';
 import { adminApi } from '../../services/api';
 import Modal from '../../components/Modal';
 import { Toast, ThemedAlert } from '../../utils/alert';
 
 export default function UserManagement() {
   const [users, setUsers] = useState<any[]>([]);
+  const [pagination, setPagination] = useState({
+    total: 0,
+    page: 1,
+    limit: 10,
+    totalPages: 1,
+    hasPrev: false,
+    hasNext: false
+  });
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'STUDENT' | 'ADMIN'>('STUDENT');
+  const [isLoading, setIsLoading] = useState(false);
   
   const userStr = localStorage.getItem('user');
   const loggedInUser = userStr ? JSON.parse(userStr) : null;
@@ -41,17 +57,55 @@ export default function UserManagement() {
   const [programs, setPrograms] = useState<any[]>([]);
   const [selectedProgramIds, setSelectedProgramIds] = useState<string[]>([]);
 
+  // Debounce search input
   useEffect(() => {
-    fetchUsers();
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Load programs once for editing subscriptions
+  useEffect(() => {
     adminApi.getContent().then(res => setPrograms(res)).catch(() => {});
   }, []);
 
-  const fetchUsers = () => {
-    adminApi.getUsers()
-      .then(data => {
-        setUsers(data);
-      })
-      .catch(err => console.error('Failed to load users', err));
+  // Fetch users via AJAX whenever page, limit, debouncedSearch, or activeTab changes
+  useEffect(() => {
+    fetchUsers();
+  }, [page, limit, debouncedSearch, activeTab]);
+
+  const fetchUsers = async () => {
+    setIsLoading(true);
+    try {
+      const res = await adminApi.getUsers({
+        page,
+        limit,
+        search: debouncedSearch,
+        role: activeTab
+      });
+
+      if (res && res.users && res.pagination) {
+        setUsers(res.users);
+        setPagination(res.pagination);
+      } else if (Array.isArray(res)) {
+        setUsers(res);
+        setPagination({
+          total: res.length,
+          page: 1,
+          limit: res.length || 10,
+          totalPages: 1,
+          hasPrev: false,
+          hasNext: false
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load users', err);
+      Toast.fire({ icon: 'error', title: 'Failed to load users' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleCreateUser = async () => {
@@ -175,7 +229,7 @@ export default function UserManagement() {
       Toast.fire({ icon: 'success', title: "Subscription reactivated" });
       
       // Update the selectedUser state so the edit modal refreshes its data
-      const updatedUser = await adminApi.getUsers().then(users => users.find((u: any) => u.id === selectedUser.id));
+      const updatedUser = await adminApi.getUserById(selectedUser.id);
       if (updatedUser) setSelectedUser(updatedUser);
       
     } catch (err) {
@@ -185,13 +239,127 @@ export default function UserManagement() {
     }
   };
 
-  const currentList = users.filter(u => u.role === activeTab);
-  
-  const filteredUsers = currentList.filter(u => 
-    u.id.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    (u.phoneNumber && u.phoneNumber.includes(searchQuery)) ||
-    (u.email && u.email.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const renderPagination = () => {
+    const { total, page: currentPage, totalPages, limit: currentLimit, hasPrev, hasNext } = pagination;
+    if (total === 0) return null;
+
+    const startIdx = (currentPage - 1) * currentLimit + 1;
+    const endIdx = Math.min(currentPage * currentLimit, total);
+
+    const getPageNumbers = () => {
+      const pages: (number | string)[] = [];
+      const delta = 1;
+      const left = Math.max(1, currentPage - delta);
+      const right = Math.min(totalPages, currentPage + delta);
+
+      if (left > 1) {
+        pages.push(1);
+        if (left > 2) pages.push('...');
+      }
+
+      for (let i = left; i <= right; i++) {
+        pages.push(i);
+      }
+
+      if (right < totalPages) {
+        if (right < totalPages - 1) pages.push('...');
+        pages.push(totalPages);
+      }
+
+      return pages;
+    };
+
+    return (
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 md:px-6 md:py-4 bg-gray-50/90 border-t border-brand-border">
+        {/* Left: Range and Limit Selector */}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 font-medium">
+          <span>
+            Showing <strong className="text-brand-secondary font-bold">{startIdx}</strong> to{' '}
+            <strong className="text-brand-secondary font-bold">{endIdx}</strong> of{' '}
+            <strong className="text-brand-secondary font-bold">{total}</strong> users
+          </span>
+          <div className="flex items-center gap-1.5 pl-2 border-l border-gray-200">
+            <span>Per page:</span>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="bg-white border border-brand-border rounded-lg px-2.5 py-1 text-xs text-brand-secondary font-semibold focus:outline-none focus:border-brand-primary"
+            >
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Right: Page Buttons */}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setPage(1)}
+            disabled={!hasPrev || isLoading}
+            className="p-1.5 rounded-lg border border-brand-border bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            title="First Page"
+          >
+            <ChevronsLeft className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={!hasPrev || isLoading}
+            className="p-1.5 rounded-lg border border-brand-border bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            title="Previous Page"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-1 px-1">
+            {getPageNumbers().map((p, idx) =>
+              typeof p === 'number' ? (
+                <button
+                  key={idx}
+                  onClick={() => setPage(p)}
+                  disabled={isLoading}
+                  className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    p === currentPage
+                      ? 'bg-brand-primary text-white shadow-sm'
+                      : 'bg-white border border-brand-border text-brand-secondary hover:bg-gray-100'
+                  }`}
+                >
+                  {p}
+                </button>
+              ) : (
+                <span key={idx} className="px-1 text-gray-400 text-xs">
+                  {p}
+                </span>
+              )
+            )}
+          </div>
+
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={!hasNext || isLoading}
+            className="p-1.5 rounded-lg border border-brand-border bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            title="Next Page"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => setPage(totalPages)}
+            disabled={!hasNext || isLoading}
+            className="p-1.5 rounded-lg border border-brand-border bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+            title="Last Page"
+          >
+            <ChevronsRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-8">
@@ -203,7 +371,7 @@ export default function UserManagement() {
         <div className="hidden md:flex gap-4">
           <button 
             onClick={() => setIsAddModalOpen(true)}
-            className="bg-brand-primary hover:bg-[#d0e52b] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
+            className="bg-brand-primary hover:bg-[#d0e52b] text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors cursor-pointer"
           >
             <UserPlus className="w-5 h-5" />
             Add {activeTab === 'STUDENT' ? 'User' : 'Admin'}
@@ -214,7 +382,7 @@ export default function UserManagement() {
       {/* Mobile Floating Action Button (FAB) */}
       <button
         onClick={() => setIsAddModalOpen(true)}
-        className="md:hidden fixed bottom-6 right-6 w-14 h-14 bg-brand-primary text-[#111111] rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(226,248,53,0.4)] z-40 hover:scale-105 active:scale-95 transition-transform"
+        className="md:hidden fixed bottom-6 right-6 w-14 h-14 bg-brand-primary text-[#111111] rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(226,248,53,0.4)] z-40 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
       >
         <UserPlus className="w-6 h-6" />
       </button>
@@ -222,18 +390,18 @@ export default function UserManagement() {
       {/* Tabs */}
       <div className="flex gap-2 border-b border-brand-border pb-4 overflow-x-auto hide-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
         <button 
-          onClick={() => setActiveTab('STUDENT')}
-          className={`whitespace-nowrap px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors ${
-            activeTab === 'STUDENT' ? 'bg-brand-primary text-white' : 'text-gray-500 hover:text-brand-secondary hover:bg-brand-light bg-white'
+          onClick={() => { setActiveTab('STUDENT'); setPage(1); }}
+          className={`whitespace-nowrap px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+            activeTab === 'STUDENT' ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-500 hover:text-brand-secondary hover:bg-brand-light bg-white'
           }`}
         >
           <Users className="w-4 h-4" /> Users
         </button>
         {isSuperAdmin && (
           <button 
-            onClick={() => setActiveTab('ADMIN')}
-            className={`whitespace-nowrap px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors ${
-              activeTab === 'ADMIN' ? 'bg-brand-primary text-white' : 'text-gray-500 hover:text-brand-secondary hover:bg-brand-light bg-white'
+            onClick={() => { setActiveTab('ADMIN'); setPage(1); }}
+            className={`whitespace-nowrap px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors cursor-pointer ${
+              activeTab === 'ADMIN' ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-500 hover:text-brand-secondary hover:bg-brand-light bg-white'
             }`}
           >
             <ShieldCheck className="w-4 h-4" /> Admins
@@ -248,11 +416,14 @@ export default function UserManagement() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
             <input 
               type="text" 
-              placeholder="Search by ID or email..." 
+              placeholder="Search by ID, email, phone, or name..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-3.5 bg-white border border-brand-border rounded-xl text-brand-secondary text-base focus:outline-none focus:ring-2 focus:ring-[#E2F835]/50 transition-all"
+              className="w-full pl-12 pr-10 py-3.5 bg-white border border-brand-border rounded-xl text-brand-secondary text-base focus:outline-none focus:ring-2 focus:ring-[#E2F835]/50 transition-all"
             />
+            {isLoading && (
+              <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-primary animate-spin" />
+            )}
           </div>
           <button className="hidden md:block px-4 py-2 bg-brand-light hover:bg-gray-200 border border-brand-border rounded-xl text-sm font-medium transition-all text-brand-secondary">
             Export CSV
@@ -275,19 +446,28 @@ export default function UserManagement() {
                 <th className="px-6 py-4 font-medium text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-border text-sm">
-              {filteredUsers.length === 0 ? (
+            <tbody className={`divide-y divide-brand-border text-sm transition-opacity duration-200 ${isLoading ? 'opacity-60' : 'opacity-100'}`}>
+              {users.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
                     <div className="flex flex-col items-center justify-center">
-                      <Search className="w-8 h-8 mb-4 opacity-20" />
-                      <p>No {activeTab === 'STUDENT' ? 'users' : 'admins'} found matching your criteria.</p>
+                      {isLoading ? (
+                        <>
+                          <Loader2 className="w-8 h-8 mb-4 text-brand-primary animate-spin" />
+                          <p>Loading {activeTab === 'STUDENT' ? 'users' : 'admins'}...</p>
+                        </>
+                      ) : (
+                        <>
+                          <Search className="w-8 h-8 mb-4 opacity-20" />
+                          <p>No {activeTab === 'STUDENT' ? 'users' : 'admins'} found matching your criteria.</p>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
               ) : null}
 
-              {filteredUsers.map(user => {
+              {users.map(user => {
                 const hasDevice = user.devices && user.devices.length > 0;
                 return (
                   <tr key={user.id} className="hover:bg-brand-light transition-colors group">
@@ -421,15 +601,24 @@ export default function UserManagement() {
         </div>
 
         {/* Mobile Cards View */}
-        <div className="md:hidden flex flex-col gap-4 p-4 pb-24 bg-white">
-          {filteredUsers.length === 0 ? (
+        <div className={`md:hidden flex flex-col gap-4 p-4 pb-6 bg-white transition-opacity duration-200 ${isLoading ? 'opacity-60' : 'opacity-100'}`}>
+          {users.length === 0 ? (
             <div className="py-12 text-center text-gray-500 bg-white rounded-2xl border border-brand-border">
-              <Search className="w-10 h-10 mx-auto mb-4 opacity-20" />
-              <p>No {activeTab.toLowerCase()}s found.</p>
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-10 h-10 mx-auto mb-4 text-brand-primary animate-spin" />
+                  <p>Loading {activeTab.toLowerCase()}s...</p>
+                </>
+              ) : (
+                <>
+                  <Search className="w-10 h-10 mx-auto mb-4 opacity-20" />
+                  <p>No {activeTab.toLowerCase()}s found.</p>
+                </>
+              )}
             </div>
           ) : null}
 
-          {filteredUsers.map(user => {
+          {users.map(user => {
             const hasDevice = user.devices && user.devices.length > 0;
             return (
               <div key={user.id} className="bg-white border border-brand-border rounded-2xl p-5 shadow-lg relative overflow-hidden">
@@ -500,6 +689,9 @@ export default function UserManagement() {
             );
           })}
         </div>
+
+        {/* AJAX Pagination Controls */}
+        {renderPagination()}
       </div>
 
       {/* Add User Modal */}

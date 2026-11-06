@@ -56,7 +56,9 @@ export const adminApi = {
   getHiddenVideos: () => api.get('/admin/hidden-videos').then(res => res.data),
   extendVideoValidity: (id: string, days?: number) => api.post(`/admin/videos/${id}/extend`, { days }).then(res => res.data),
   
-  getUsers: () => api.get('/admin/users').then(res => res.data),
+  getUsers: (params?: { page?: number; limit?: number; search?: string; role?: string }) => 
+    api.get('/admin/users', { params }).then(res => res.data),
+  getUserById: (id: string) => api.get(`/admin/users/${id}`).then(res => res.data),
   createAdmin: (data: any) => api.post('/admin/users/admin', data).then(res => res.data),
   createFaculty: (data: any) => api.post('/admin/users/faculty', data).then(res => res.data),
   createStudent: (data: any) => api.post('/admin/users/student', data).then(res => res.data),
