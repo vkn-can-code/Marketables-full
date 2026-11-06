@@ -4,7 +4,7 @@ export class CompreFaceService {
 
   constructor() {
     this.baseUrl = process.env.COMPREFACE_URL || 'http://localhost:8000';
-    this.apiKey = process.env.COMPREFACE_API_KEY || '';
+    this.apiKey = process.env.COMPREFACE_API_KEY || '00000000-0000-0000-0000-000000000002';
   }
 
   /**
@@ -28,7 +28,12 @@ export class CompreFaceService {
 
       if (!response.ok) {
         const err = await response.text();
-        throw new Error(`CompreFace API Error: ${err}`);
+        let message = err;
+        try {
+          const parsed = JSON.parse(err);
+          if (parsed.message) message = parsed.message;
+        } catch (_) {}
+        throw new Error(`CompreFace API Error: ${message}`);
       }
 
       return await response.json();
@@ -57,7 +62,12 @@ export class CompreFaceService {
 
     if (!response.ok) {
       const err = await response.text();
-      throw new Error(`CompreFace Verify Error: ${err}`);
+      let message = err;
+      try {
+        const parsed = JSON.parse(err);
+        if (parsed.message) message = parsed.message;
+      } catch (_) {}
+      throw new Error(`CompreFace Verify Error: ${message}`);
     }
 
     const data = await response.json();

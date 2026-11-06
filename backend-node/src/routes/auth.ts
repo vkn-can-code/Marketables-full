@@ -165,8 +165,17 @@ router.post('/face/enroll', authenticateJWT, upload.single('image'), async (req:
 
     res.json({ success: true, message: 'Face registered successfully' });
   } catch (error: any) {
-    console.error('Face enroll error:', error);
-    res.status(500).json({ error: 'Failed to register face. Please try again.' });
+    console.error('Face enroll error:', error.message || error);
+    const msg = error.message || '';
+    if (msg.includes('No face is found') || msg.includes('code : 28') || msg.includes('code":28')) {
+      res.status(400).json({ error: 'No face detected in camera. Please ensure your face is well-lit and directly facing the camera.' });
+      return;
+    }
+    if (msg.includes('Several faces')) {
+      res.status(400).json({ error: 'Multiple faces detected. Please ensure only your face is visible.' });
+      return;
+    }
+    res.status(500).json({ error: 'Failed to register face. Please ensure good lighting and try again.' });
   }
 });
 
@@ -187,7 +196,12 @@ router.post('/face/verify', authenticateJWT, upload.single('image'), async (req:
       res.status(401).json({ error: 'Face not recognized. Please try again.' });
     }
   } catch (error: any) {
-    console.error('Face verify error:', error);
+    console.error('Face verify error:', error.message || error);
+    const msg = error.message || '';
+    if (msg.includes('No face is found') || msg.includes('code : 28') || msg.includes('code":28')) {
+      res.status(400).json({ error: 'No face detected in frame. Please face the camera directly.' });
+      return;
+    }
     res.status(500).json({ error: 'Failed to verify face. Please ensure good lighting and try again.' });
   }
 });
