@@ -8,8 +8,7 @@ export default defineConfig({
     sourcemap: true
   },
   server: {
-    port: 6667,
-    allowedHosts: ['localhost'],
+    port: 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:3001',
@@ -18,8 +17,7 @@ export default defineConfig({
     }
   },
   preview: {
-    port: 6667,
-    allowedHosts: ['themarketablestore.com', 'localhost', 'localhost'],
+    port: 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:3001',
