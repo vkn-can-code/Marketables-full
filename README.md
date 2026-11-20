@@ -49,24 +49,24 @@ Equipped with **AI Biometric Face Verification** (CompreFace), **Single-Device L
 ```mermaid
 flowchart TD
     subgraph Clients["Clients"]
-        W[React 19 Web App (Vite + Tailwind)]
-        M[Flutter Mobile App (iOS / Android / Web)]
+        W["React 19 Web App (Vite + Tailwind)"]
+        M["Flutter Mobile App (iOS / Android / Web)"]
     end
 
     subgraph Gateway["API & Reverse Proxy"]
-        N[Nginx / Cloudflare]
-        GW[Express 5 / TypeScript API Server]
+        N["Nginx / Cloudflare"]
+        GW["Express 5 / TypeScript API Server"]
     end
 
     subgraph Security["Security & Identity"]
-        AUTH[JWT & Helmet Protection]
-        DEV[Device Lockout & Transfer Logs]
-        FACE[CompreFace AI Biometric Service]
+        AUTH["JWT & Helmet Protection"]
+        DEV["Device Lockout & Transfer Logs"]
+        FACE["CompreFace AI Biometric Service"]
     end
 
     subgraph Storage["Data & Media"]
-        DB[(PostgreSQL / Supabase via Prisma)]
-        CFS[Cloudflare Stream / Media Storage]
+        DB[("PostgreSQL / Supabase via Prisma")]
+        CFS["Cloudflare Stream / Media Storage"]
     end
 
     W --> N
