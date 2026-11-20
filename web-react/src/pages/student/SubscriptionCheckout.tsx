@@ -44,7 +44,7 @@ export default function SubscriptionCheckout() {
           <div className="w-16 h-16 mx-auto bg-brand-primary rounded-2xl flex items-center justify-center mb-6 shadow-[0_0_20px_rgba(226,248,53,0.3)]">
             <Zap className="text-brand-secondary" size={32} />
           </div>
-          <h1 className="text-3xl font-black text-brand-secondary mb-2 tracking-tight">Marketable Pro</h1>
+          <h1 className="text-3xl font-black text-brand-secondary mb-2 tracking-tight">EduStream Pro</h1>
           <p className="text-gray-500 font-medium">Unlock full access to the complete curriculum.</p>
         </div>
 

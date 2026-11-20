@@ -1,4 +1,4 @@
-# 🎓 The Marketable Store — Full-Stack Educational & Streaming Platform
+# 🎓 EduStream Academy — Full-Stack Educational & Streaming Platform
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -16,7 +16,7 @@ Equipped with **AI Biometric Face Verification** (CompreFace), **Single-Device L
 
 ## 🎬 Sneak Peek
 
-![Marketables Platform Demo](docs/sneak-peek.gif)
+![EduStream Platform Demo](docs/sneak-peek.gif)
 
 ---
 
@@ -85,7 +85,7 @@ flowchart TD
 ## 📂 Repository Layout
 
 ```plaintext
-Marketables-full/
+edustream-platform/
 ├── backend-node/               # Express + TypeScript + Prisma Backend
 │   ├── src/
 │   │   ├── routes/             # Auth, User, Admin, Content, Device endpoints

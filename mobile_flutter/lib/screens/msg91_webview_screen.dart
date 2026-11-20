@@ -81,7 +81,7 @@ class _Msg91WebViewScreenState extends State<Msg91WebViewScreen> {
         );
     }
 
-    _controller.loadHtmlString(htmlContent, baseUrl: 'https://themarketablestore.com');
+    _controller.loadHtmlString(htmlContent, baseUrl: 'https://edustream.io');
   }
 
   @override

@@ -83,7 +83,7 @@ export default function Business() {
       {/* Features */}
       <section className="py-24 px-6 lg:px-12 max-w-7xl mx-auto">
         <div className="text-center mb-16">
-          <h2 className="text-4xl font-bold text-gray-900 mb-4">Why choose Marketable for Business?</h2>
+          <h2 className="text-4xl font-bold text-gray-900 mb-4">Why choose EduStream for Teams?</h2>
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">Build a culture of continuous learning with tools designed for organizational growth.</p>
         </div>
         <div className="grid md:grid-cols-3 gap-12">

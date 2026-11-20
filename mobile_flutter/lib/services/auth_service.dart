@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class AuthService {
   final storage = const FlutterSecureStorage();
-  final String baseUrl = 'https://themarketablestore.com/api/auth';
+  final String baseUrl = 'https://edustream.io/api/auth';
 
   Future<String?> getHardwareId() async {
     if (kIsWeb) {

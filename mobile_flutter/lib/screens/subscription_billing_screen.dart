@@ -59,7 +59,7 @@ class SubscriptionBillingScreen extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () async {
-                  final Uri url = Uri.parse('https://themarketablestore.com/checkout');
+                  final Uri url = Uri.parse('https://edustream.io/checkout');
                   if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
                     throw Exception('Could not launch web portal');
                   }

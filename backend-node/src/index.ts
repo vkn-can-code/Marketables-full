@@ -53,8 +53,8 @@ const allowedOrigins = [
   'http://localhost:3000', 
   'http://localhost:5173', 
   'https://localhost',
-  'https://themarketablestore.com',
-  'https://www.themarketablestore.com'
+  'https://edustream.io',
+  'https://www.edustream.io'
 ];
 
 app.use(cors({

@@ -23,13 +23,13 @@ const LogoLockup: React.FC = () => (
     <div className="w-[46px] h-[46px] rounded-xl bg-white border-2 border-black p-1 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
       <img 
         src="/marketable-icon.png" 
-        alt="The Marketable" 
+        alt="EduStream" 
         className="w-full h-full object-contain" 
       />
     </div>
     <div className="flex flex-col">
-      <span className="text-[14px] font-semibold text-[#0F172A] leading-tight">The</span>
-      <span className="text-[20px] font-extrabold text-[#0F172A] leading-tight tracking-tight">Marketable</span>
+      <span className="text-[20px] font-black tracking-tight text-[#0F172A] leading-none">Edu<span className="text-indigo-600">Stream</span></span>
+      <span className="text-[11px] font-semibold tracking-wider uppercase text-gray-500 mt-0.5">Enterprise Learning</span>
     </div>
   </div>
 );

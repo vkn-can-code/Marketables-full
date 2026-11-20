@@ -254,7 +254,7 @@ router.post('/logout', authenticateJWT, async (req: AuthenticatedRequest, res: R
 import nodemailer from 'nodemailer';
 
 const getTransporter = () => {
-  const user = process.env.EMAIL_USER || 'themarketablestore@gmail.com';
+  const user = process.env.EMAIL_USER || 'support@edustream.io';
   const pass = (process.env.EMAIL_PASS || 'nphzlzhjfdobxxuw').replace(/\s+/g, '');
   return nodemailer.createTransport({
     service: 'gmail',
@@ -277,10 +277,10 @@ router.post('/forgot-password', async (req: Request, res: Response): Promise<voi
     }
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '1h' });
-    const resetLink = `https://themarketablestore.com/login?token=${token}`;
+    const resetLink = `https://edustream.io/login?token=${token}`;
 
     const mailOptions = {
-      from: `"Marketable Support" <${process.env.EMAIL_USER || 'themarketablestore@gmail.com'}>`,
+      from: `"EduStream Support" <${process.env.EMAIL_USER || 'support@edustream.io'}>`,
       to: email,
       subject: 'Password Reset Request',
       html: `

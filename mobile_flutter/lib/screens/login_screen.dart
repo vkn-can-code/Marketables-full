@@ -130,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(height: 48),
                     // Title
                     Text(
-                      'Marketable',
+                      'EduStream',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 40,

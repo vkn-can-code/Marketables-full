@@ -76,7 +76,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     // Use the backend URL you configure. If local use 10.0.2.2. If remote, use the actual URL.
     final String baseUrl = kIsWeb ? 'http://127.0.0.1:3000' : 'http://10.0.2.2:3000'; // Assuming backend runs on 3000
     // Actually, in the rest of the app, backend baseUrl is usually the same. Let's use the actual store for now, or demo.
-    final Uri url = Uri.parse('https://themarketablestore.com/api/demo/checkout/$programId?token=$token');
+    final Uri url = Uri.parse('https://edustream.io/api/demo/checkout/$programId?token=$token');
     
     if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
       throw Exception('Could not launch $url');

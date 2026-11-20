@@ -1,6 +1,6 @@
 const token = null;
 
-fetch('https://themarketablestore.com/api/auth/login', {
+fetch('https://edustream.io/api/auth/login', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json'
@@ -12,7 +12,7 @@ fetch('https://themarketablestore.com/api/auth/login', {
   console.log('Login Response:', data);
   if (data.token) {
     console.log('Attempting to fetch analytics with token...');
-    fetch('https://themarketablestore.com/api/user/analytics', {
+    fetch('https://edustream.io/api/user/analytics', {
       headers: { 'Authorization': 'Bearer ' + data.token }
     })
     .then(r => r.text())

@@ -43,7 +43,7 @@ class AppState extends ChangeNotifier {
         String? token = await storage.read(key: 'jwt_token');
         if (token == null) return; // not logged in
 
-        final String baseUrl = 'https://themarketablestore.com/api';
+        final String baseUrl = 'https://edustream.io/api';
         final response = await http.post(
           Uri.parse('$baseUrl/user/screentime'),
           headers: {
@@ -69,7 +69,7 @@ class AppState extends ChangeNotifier {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
 
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(
         Uri.parse('$baseUrl/user/analytics'),
         headers: {'Authorization': 'Bearer $token'},
@@ -102,7 +102,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(Uri.parse('$baseUrl/program'), headers: {'Authorization': 'Bearer $token'});
       
       if (response.statusCode == 200) {
@@ -130,7 +130,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(Uri.parse('$baseUrl/program/$programId/timeline'), headers: {'Authorization': 'Bearer $token'});
       
       if (response.statusCode == 200) {
@@ -178,7 +178,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(Uri.parse('$baseUrl/user/profile'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         profileData = jsonDecode(response.body);
@@ -195,7 +195,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.put(
         Uri.parse('$baseUrl/user/profile'),
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
@@ -223,7 +223,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(Uri.parse('$baseUrl/user/bookmarks'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         bookmarks = jsonDecode(response.body);
@@ -241,7 +241,7 @@ class AppState extends ChangeNotifier {
     try {
       final storage = const FlutterSecureStorage();
       String? token = await storage.read(key: 'jwt_token');
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final response = await http.get(Uri.parse('$baseUrl/user/payments'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         paymentHistory = jsonDecode(response.body);
@@ -294,7 +294,7 @@ class AppState extends ChangeNotifier {
       String? token = await storage.read(key: 'jwt_token');
 
       // Handle web vs emulator localhost
-      final String baseUrl = 'https://themarketablestore.com/api';
+      final String baseUrl = 'https://edustream.io/api';
       final url = Uri.parse('$baseUrl/course/$courseId/timeline');
       final response = await http.get(url, headers: {
         'Authorization': 'Bearer $token',

@@ -64,7 +64,7 @@ const CheckoutPage = () => {
         key: razorpayKeyId, // Enter the Key ID generated from the Dashboard
         amount: order.amount, // Amount is in currency subunits. Default currency is INR. Hence, 50000 refers to 50000 paise
         currency: order.currency,
-        name: 'The Marketable Store',
+        name: 'EduStream Academy',
         description: `Purchase Program: ${program?.title || 'Course'}`,
         order_id: order.id, // This is a sample Order ID. Pass the `id` obtained in the response of Step 1
         handler: function (response: any) {

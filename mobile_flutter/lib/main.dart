@@ -206,7 +206,7 @@ class _TraderAppState extends State<TraderApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Marketable',
+      title: 'EduStream',
       theme: ThemeData(
         brightness: Brightness.light,
         primaryColor: appPrimary,

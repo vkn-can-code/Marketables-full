@@ -43,7 +43,7 @@ export default function PublicLayout() {
 
         <div className="hidden md:flex gap-4 items-center">
           <Link to="/business" className="text-brand-secondary hover:text-brand-primary font-medium transition-colors text-sm">
-            Marketable for Business
+            EduStream for Teams
           </Link>
           {isLoggedIn ? (
             <button 
@@ -108,7 +108,7 @@ export default function PublicLayout() {
               onClick={() => setIsMobileMenuOpen(false)}
               className="text-[#111111] font-medium py-4 border-b border-gray-100 text-[15px]"
             >
-              Marketable for Business
+              EduStream for Teams
             </Link>
             {isLoggedIn ? (
               <button 
@@ -178,7 +178,7 @@ export default function PublicLayout() {
           </div>
         </div>
         <div className="flex flex-col md:flex-row justify-between items-center pt-8 border-t border-brand-border text-sm text-gray-500">
-          <p>&copy; 2026 Marketable Inc. All rights reserved.</p>
+          <p>&copy; 2026 EduStream Inc. All rights reserved.</p>
           <div className="flex gap-4 mt-4 md:mt-0">
              <a href="#" className="hover:text-brand-primary transition-colors">Facebook</a>
              <a href="#" className="hover:text-brand-primary transition-colors">Twitter</a>

@@ -8,7 +8,7 @@ async function main() {
   const user = await prisma.user.update({
     where: { phoneNumber: '+919400357308' },
     data: {
-      email: 'admin@marketables.com',
+      email: 'admin@edustream.io',
       password: hashedPassword
     }
   });

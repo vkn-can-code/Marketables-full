@@ -7,10 +7,10 @@ async function main() {
   const hashedPassword = await bcrypt.hash('admin123', 10);
   
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@marketables.com' },
+    where: { email: 'admin@edustream.io' },
     update: {},
     create: {
-      email: 'admin@marketables.com',
+      email: 'admin@edustream.io',
       password: hashedPassword,
       role: 'SUPERADMIN',
     },

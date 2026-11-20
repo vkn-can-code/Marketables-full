@@ -180,7 +180,7 @@ export default function ProgramDetails() {
                 MA
               </div>
               <div>
-                <h3 className="font-bold text-[#0B1120] text-lg">Marketable Academy</h3>
+                <h3 className="font-bold text-[#0B1120] text-lg">EduStream Academy</h3>
                 <p className="text-sm text-blue-600 font-bold">Expert Instructors</p>
               </div>
             </div>

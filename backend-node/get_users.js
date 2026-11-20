@@ -14,12 +14,12 @@ async function main() {
       const hashedPassword = await bcrypt.hash('admin123', 10);
       await prisma.user.create({
         data: {
-          email: 'admin@marketables.com',
+          email: 'admin@edustream.io',
           password: hashedPassword,
           role: 'SUPERADMIN'
         }
       });
-      console.log("Created admin@marketables.com (admin123)");
+      console.log("Created admin@edustream.io (admin123)");
     }
 
     // Check if there's any student
@@ -28,13 +28,13 @@ async function main() {
        const hashedPassword = await bcrypt.hash('student123', 10);
        await prisma.user.create({
          data: {
-           email: 'student@marketables.com',
+           email: 'student@edustream.io',
            password: hashedPassword,
            role: 'STUDENT',
            isPremium: true
          }
        });
-       console.log("Created student@marketables.com (student123)");
+       console.log("Created student@edustream.io (student123)");
     }
     
     console.log("DONE");
